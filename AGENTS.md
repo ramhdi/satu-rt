@@ -8,13 +8,13 @@ Resident administration app for a single Indonesian RT (~300 residents). Read **
 |---|---|---|
 | `backend/` | API + web admin panel (secondary client) | Laravel 13, Filament 5, Sanctum, Scramble, Pest, Larastan, Pint, PostgreSQL |
 | `mobile/` | Primary client (all features, offline-capable) | Flutter, Riverpod, Dio |
-| `ocr/` | Stateless KTP/KK OCR service (internal only) | FastAPI, Python 3.12 (PaddleOCR arrives in phase P3) |
+| `ocr/` | Stateless KTP/KK OCR service (internal only) | FastAPI, Python 3.13, uv (PaddleOCR arrives in phase P3) |
 | `deploy/` | Docker Compose stack, env template, DB init | |
 | `docs/` | Spec and ADRs | |
 
 ## The one rule about tooling
 
-**The host has no PHP, Composer, Flutter or Python 3.12.** Everything runs in Docker through `./dev` — never try to install toolchains on the host.
+**The host has no PHP, Composer, Flutter, uv or Python 3.13.** Everything runs in Docker through `./dev` — never try to install toolchains on the host.
 
 ```bash
 ./dev up              # build + start db, app, worker, ocr; runs migrations (creates deploy/.env with random secrets on first run)
@@ -22,10 +22,11 @@ Resident administration app for a single Indonesian RT (~300 residents). Read **
 ./dev artisan <args>  # php artisan in the app container   (e.g. ./dev artisan route:list)
 ./dev composer <args> # composer in the app container
 ./dev mobile <cmd>    # any flutter/dart command in a Flutter container (e.g. ./dev mobile flutter pub add dio)
+./dev uv <args>       # uv for ocr/ (e.g. ./dev uv add pillow), then ./dev up to rebuild
 ./dev psql            # psql on the dev database
 ./dev check           # ALL checks — run before declaring work done
 ./dev check-backend   # Pint + Larastan (level 8) + Pest   (== `composer check` inside the container)
-./dev check-ocr       # ruff + pytest
+./dev check-ocr       # lockfile check + ruff + pytest
 ./dev check-mobile    # dart format + flutter analyze + flutter test
 ```
 

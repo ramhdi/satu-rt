@@ -1,18 +1,25 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.13-slim-bookworm
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /usr/local/bin/
+
+# The venv lives outside /srv so the dev bind mount cannot hide it.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_CACHE_DIR=/tmp/uv-cache \
     RUFF_CACHE_DIR=/tmp/ruff_cache \
-    PYTEST_ADDOPTS="-p no:cacheprovider"
+    PYTEST_ADDOPTS="-p no:cacheprovider" \
+    PATH=/opt/venv/bin:$PATH
 
 WORKDIR /srv
 
-# Dependencies first for layer caching. PaddleOCR/OpenCV are added in phase P3.
-COPY pyproject.toml ./
-RUN mkdir app && touch app/__init__.py \
-    && pip install -e ".[dev]" \
-    && rm -rf app
+# Dependencies first for layer caching. --locked fails the build if uv.lock is stale.
+# Includes dev tools for now; the production image will use --no-dev.
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --locked && rm -rf /tmp/uv-cache
 
 COPY . .
 

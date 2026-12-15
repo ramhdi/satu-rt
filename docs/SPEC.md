@@ -146,13 +146,14 @@ Build split APKs per ABI to keep download size small.
 ### OCR service (`/ocr`)
 | Concern | Choice |
 |---|---|
-| Framework | FastAPI, Python 3.12+ |
-| OCR engine | PaddleOCR (CPU) |
+| Framework | FastAPI, Python 3.13 (newest version `paddlepaddle` supports) |
+| Dependencies | **uv**: `pyproject.toml` + committed `uv.lock`; image build uses `uv sync --locked` |
+| OCR engine | PaddleOCR 3.x (CPU), `paddlepaddle==3.2.2` pinned (added in P3, see §7) |
 | Image ops | OpenCV (deskew, contrast, perspective fallback) |
 | Tests | pytest with fixture images (synthetic/redacted only — no real IDs in the repo) |
 | Lint/format | ruff |
 
-Single check command: `./dev check-ocr` → ruff check, ruff format --check, pytest.
+Single check command: `./dev check-ocr` → uv lock --check, ruff check, ruff format --check, pytest.
 
 ### Deployment (`/deploy`)
 - `compose.yaml`: `caddy`, `app`, `worker`, `scheduler`, `db`, `ocr`, `backup`.
@@ -337,6 +338,8 @@ Members table 2: marital status, marriage date, family relationship, nationality
 - KK requires table/row reconstruction from text box coordinates (group by y, assign columns by x relative to header labels).
 - **Order**: KTP first (fixed layout), KK second (harder).
 - Test fixtures must be **synthetic or fully redacted**; never commit real ID images.
+- **Engine version (tested 2026-12-15, Python 3.13, 2 vCPU, synthetic KTP, PP-OCRv5 mobile det + Latin rec):** `paddlepaddle` 3.3.1 crashes with oneDNN enabled ([Paddle #77340](https://github.com/PaddlePaddle/Paddle/issues/77340)) and takes ~9–10 s with it disabled; 3.2.2 with oneDNN takes ~2.5 s, peak ~0.9 GB. Keep 3.2.2 until the bug is fixed. Accuracy on real photos is still unmeasured.
+- The image needs `libgl1`, `libglib2.0-0`, `libgomp1` (paddlex depends on non-headless OpenCV) and will be ~2 GB. Bake models into the image; no runtime downloads.
 - Target: ≤10s per document on 2 vCPU; RAM budget ~1.5–2 GB for the OCR container (to be measured; VPS RAM can be upgraded).
 
 ---

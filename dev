@@ -26,10 +26,11 @@ Usage: ./dev <command>
   ps                 show service status
   artisan <args>     run php artisan in the app container
   composer <args>    run composer in the app container
+  uv <args>          run uv on ocr/ (add, remove, lock); then ./dev up to rebuild
   psql               open a psql shell on the dev database
   check              run ALL checks (backend + ocr [+ mobile])
   check-backend      Pint + Larastan + Pest
-  check-ocr          ruff + pytest
+  check-ocr          lockfile check + ruff + pytest
   check-mobile       dart format + flutter analyze + flutter test
   mobile <args>      run flutter/dart in the Flutter container
 USAGE
@@ -49,9 +50,11 @@ case "$cmd" in
   ps)     dc ps ;;
   artisan)  dc exec "${TTY[@]}" app php artisan "$@" ;;
   composer) dc exec "${TTY[@]}" app composer "$@" ;;
+  uv)     docker run --rm --user "$HOST_UID:$HOST_GID" -e HOME=/tmp -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
+            -v "$ROOT/ocr:/srv" -w /srv ghcr.io/astral-sh/uv:python3.13-bookworm-slim uv "$@" ;;
   psql)   dc exec db psql -U satu_rt satu_rt ;;
   check-backend) dc exec -T app composer check ;;
-  check-ocr)     dc exec -T ocr sh -c 'ruff check . && ruff format --check . && pytest -q' ;;
+  check-ocr)     dc exec -T ocr sh -c 'uv lock --check && ruff check . && ruff format --check . && pytest -q' ;;
   mobile) # Flutter SDK in the image is root-owned, so run as root and hand files back to the host user.
           docker run --rm -e HOME=/root -e HOST_UID="$HOST_UID" -e HOST_GID="$HOST_GID" \
             -v satu-rt-pub-cache:/root/.pub-cache -v satu-rt-gradle:/root/.gradle \
