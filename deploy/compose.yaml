@@ -1,0 +1,68 @@
+# Satu RT — local/dev stack. Run via ../dev (it creates .env with random secrets on first use).
+# Production overrides (Caddy, backups, no bind mounts) will live in compose.prod.yaml (later).
+name: satu-rt
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: satu_rt
+      POSTGRES_USER: satu_rt
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run ./dev to generate deploy/.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U satu_rt -d satu_rt"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  app: &app
+    build: ../backend
+    user: "${HOST_UID:-1001}:${HOST_GID:-1001}"
+    working_dir: /app
+    volumes:
+      - ../backend:/app
+    environment: &app-env
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:${APP_PORT:-8080}
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: satu_rt
+      DB_USERNAME: satu_rt
+      DB_PASSWORD: ${DB_PASSWORD}
+      OCR_URL: http://ocr:8001
+      OCR_INTERNAL_TOKEN: ${OCR_INTERNAL_TOKEN:?run ./dev to generate deploy/.env}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    ports: []
+    command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
+    depends_on:
+      - app
+
+  ocr:
+    build: ../ocr
+    user: "${HOST_UID:-1001}:${HOST_GID:-1001}"
+    environment:
+      OCR_INTERNAL_TOKEN: ${OCR_INTERNAL_TOKEN}
+    volumes:
+      - ../ocr:/srv
+    # Dev only: expose on localhost to browse /docs. In production this stays internal.
+    ports:
+      - "127.0.0.1:${OCR_PORT:-8001}:8001"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
+    restart: unless-stopped
+
+volumes:
+  db-data:

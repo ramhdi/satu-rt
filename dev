@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Satu RT developer/agent entry point. No host PHP/Python/Flutter needed — everything runs in Docker.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="$ROOT/deploy/.env"
+
+if [[ ! -f "$ENV_FILE" ]]; then
+  cp "$ROOT/deploy/.env.example" "$ENV_FILE"
+  sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 16)|" "$ENV_FILE"
+  sed -i "s|^OCR_INTERNAL_TOKEN=.*|OCR_INTERNAL_TOKEN=$(openssl rand -hex 24)|" "$ENV_FILE"
+  echo "Created deploy/.env with random secrets." >&2
+fi
+
+export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
+dc() { docker compose -f "$ROOT/deploy/compose.yaml" --env-file "$ENV_FILE" "$@"; }
+# exec flags: no TTY when stdin is not a terminal (agents, CI)
+TTY=(); [[ -t 0 ]] || TTY=(-T)
+
+usage() {
+  cat <<USAGE
+Usage: ./dev <command>
+
+  up                 build & start db, app, worker, ocr (detached)
+  down               stop the stack (data volume is kept)
+  logs [service]     follow logs
+  ps                 show service status
+  artisan <args>     run php artisan in the app container
+  composer <args>    run composer in the app container
+  psql               open a psql shell on the dev database
+  check              run ALL checks (backend + ocr [+ mobile])
+  check-backend      Pint + Larastan + Pest
+  check-ocr          ruff + pytest
+  check-mobile       dart format + flutter analyze + flutter test
+  mobile <args>      run flutter/dart in the Flutter container
+USAGE
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  up)     # First run on a fresh clone: backend needs .env and vendor/ before the app container can serve.
+          [[ -f "$ROOT/backend/.env" ]] || cp "$ROOT/backend/.env.example" "$ROOT/backend/.env"
+          [[ -d "$ROOT/backend/vendor" ]] || dc run --rm --no-deps -T app composer install --no-interaction
+          dc up -d --build "$@"
+          dc exec -T app sh -c 'grep -q "^APP_KEY=.\+" .env || php artisan key:generate --force' >/dev/null
+          dc exec -T app php artisan migrate --force
+          [[ "${SEED:-1}" == 0 ]] || dc exec -T app php artisan db:seed --force ;;
+  down)   dc down "$@" ;;
+  logs)   dc logs -f --tail=100 "$@" ;;
+  ps)     dc ps ;;
+  artisan)  dc exec "${TTY[@]}" app php artisan "$@" ;;
+  composer) dc exec "${TTY[@]}" app composer "$@" ;;
+  psql)   dc exec db psql -U satu_rt satu_rt ;;
+  check-backend) dc exec -T app composer check ;;
+  check-ocr)     dc exec -T ocr sh -c 'ruff check . && ruff format --check . && pytest -q' ;;
+  mobile) # Flutter SDK in the image is root-owned, so run as root and hand files back to the host user.
+          docker run --rm -e HOME=/root -e HOST_UID="$HOST_UID" -e HOST_GID="$HOST_GID" \
+            -v satu-rt-pub-cache:/root/.pub-cache -v satu-rt-gradle:/root/.gradle \
+            -v "$ROOT/mobile:/work" -w /work ghcr.io/cirruslabs/flutter:stable \
+            sh -c 'git config --global --add safe.directory "*"; "$@"; rc=$?; chown -R "$HOST_UID:$HOST_GID" /work; exit $rc' sh "$@" ;;
+  check-mobile)
+          [[ -f "$ROOT/mobile/pubspec.yaml" ]] || { echo "mobile/ not initialised yet — skipping" >&2; exit 0; }
+          "$0" mobile sh -c 'dart format --output=none --set-exit-if-changed . && flutter analyze && flutter test' ;;
+  check)  "$0" check-backend && "$0" check-ocr && "$0" check-mobile ;;
+  ""|-h|--help|help) usage ;;
+  *) echo "unknown command: $cmd" >&2; usage; exit 1 ;;
+esac

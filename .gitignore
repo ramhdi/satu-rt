@@ -1,0 +1,18 @@
+# Secrets / local env
+deploy/.env
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Never commit scans or real ID data
+*.jpg
+*.jpeg
+!mobile/**/*.jpg
+!mobile/**/*.jpeg
+scans/

@@ -1,0 +1,1 @@
+"""Satu RT OCR service."""
