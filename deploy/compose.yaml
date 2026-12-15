@@ -37,6 +37,13 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       OCR_URL: http://ocr:8001
       OCR_INTERNAL_TOKEN: ${OCR_INTERNAL_TOKEN:?run ./dev to generate deploy/.env}
+      PHP_CLI_SERVER_WORKERS: "4"
+    # NOT `artisan serve`: it does not forward container env vars (DB_*, OCR_*) to the server
+    # process and would silently fall back to whatever is in backend/.env.
+    command:
+      - sh
+      - -c
+      - cd public && exec php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8000"
     depends_on:
