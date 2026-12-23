@@ -8,7 +8,6 @@ use App\Models\FamilyCard;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 
 /**
  * Creates or edits the header of a Kartu Keluarga. A number that already belongs to another card
@@ -22,26 +21,7 @@ final class SaveFamilyCard
      */
     public function execute(array $data, ?FamilyCard $card = null): SaveResult
     {
-        $required = $card === null ? 'required' : 'sometimes';
-        $optional = ['sometimes', 'nullable'];
-
-        $valid = Validator::make($data, [
-            'family_card_number' => [...$optional, 'regex:/^[0-9]{16}$/'],
-            'head_name' => [$required, 'string', 'max:150'],
-            'head_person_id' => [...$optional, 'uuid', Rule::exists('persons', 'id')->whereNull('deleted_at')],
-            'address' => [$required, 'string', 'max:255'],
-            'rt' => [...$optional, 'string', 'max:10'],
-            'rw' => [...$optional, 'string', 'max:10'],
-            'village' => [...$optional, 'string', 'max:100'],
-            'district' => [...$optional, 'string', 'max:100'],
-            'city' => [...$optional, 'string', 'max:100'],
-            'province' => [...$optional, 'string', 'max:100'],
-            'postal_code' => [...$optional, 'string', 'max:10'],
-            'issued_on' => [...$optional, 'date_format:Y-m-d'],
-            'is_partial' => ['sometimes', 'boolean'],
-        ], [
-            'family_card_number.regex' => 'Nomor KK harus 16 digit angka.',
-        ])->validate();
+        $valid = Validator::make($data, FamilyCardRules::rules($card === null), FamilyCardRules::messages())->validate();
 
         $card ??= new FamilyCard;
         $card->fill($valid);

@@ -3,12 +3,6 @@
 namespace App\Actions\Persons;
 
 use App\Actions\Support\SaveResult;
-use App\Enums\BloodType;
-use App\Enums\Education;
-use App\Enums\MaritalStatus;
-use App\Enums\Nationality;
-use App\Enums\Religion;
-use App\Enums\Sex;
 use App\Exceptions\DuplicateRecordException;
 use App\Models\Person;
 use App\Support\Nik;
@@ -16,7 +10,6 @@ use App\Support\Warning;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 
 /**
  * Manual create/edit of the facts on a person (spec §6.2). Scans go through ApplyDocument instead,
@@ -29,37 +22,13 @@ final class SavePerson
 {
     /**
      * @param  array<string, mixed>  $data  any of Person::DOCUMENT_FIELDS (full_name and sex are required on create)
+     * @param  array{doc: string, issued_on: ?string}|null  $source  the document the values come from; null means typed by hand
+     * @param  list<string>  $touch  fields whose value is unchanged but now confirmed by `$source` (its date moves forward)
      * @return SaveResult<Person>
      */
-    public function execute(array $data, ?Person $person = null): SaveResult
+    public function execute(array $data, ?Person $person = null, ?array $source = null, array $touch = []): SaveResult
     {
-        $required = $person === null ? 'required' : 'sometimes';
-        $optional = ['sometimes', 'nullable'];
-
-        $valid = Validator::make($data, [
-            'nik' => [...$optional, 'regex:/^[0-9]{16}$/'],
-            'full_name' => [$required, 'string', 'max:150'],
-            'birth_place' => [...$optional, 'string', 'max:100'],
-            'birth_date' => [...$optional, 'date_format:Y-m-d', 'before_or_equal:today'],
-            'sex' => [$required, Rule::enum(Sex::class)],
-            'religion' => [...$optional, Rule::enum(Religion::class)],
-            'belief_organization' => [...$optional, 'string', 'max:150'],
-            'blood_type' => [...$optional, Rule::enum(BloodType::class)],
-            'marital_status' => [...$optional, Rule::enum(MaritalStatus::class)],
-            'marital_status_date' => [...$optional, 'date_format:Y-m-d'],
-            'education' => [...$optional, Rule::enum(Education::class)],
-            'occupation' => [...$optional, 'string', 'max:150'],
-            'nationality' => ['sometimes', Rule::enum(Nationality::class)],
-            'passport_number' => [...$optional, 'string', 'max:50'],
-            'kitap_number' => [...$optional, 'string', 'max:50'],
-            'birth_certificate_number' => [...$optional, 'string', 'max:50'],
-            'father_name' => [...$optional, 'string', 'max:150'],
-            'mother_name' => [...$optional, 'string', 'max:150'],
-            'id_card_address' => [...$optional, 'string', 'max:255'],
-        ], [
-            'nik.regex' => 'NIK harus 16 digit angka.',
-            'birth_date.before_or_equal' => 'Tanggal lahir tidak boleh di masa depan.',
-        ])->validate();
+        $valid = Validator::make($data, PersonRules::rules($person === null), PersonRules::messages())->validate();
 
         $isNew = $person === null;
         $person ??= new Person;
@@ -68,8 +37,8 @@ final class SavePerson
         $this->assertNikIsFree($person);
 
         try {
-            $saved = DB::transaction(function () use ($person, $isNew): Person {
-                $this->recordManualSources($person, $isNew);
+            $saved = DB::transaction(function () use ($person, $isNew, $valid, $source, $touch): Person {
+                $this->recordSources($person, $isNew, array_keys($valid), $source, $touch);
                 $person->save();
 
                 return $person;
@@ -98,23 +67,30 @@ final class SavePerson
     }
 
     /**
-     * A hand-edited field no longer comes from the document that last set it. Marking it `manual`
-     * (no date) means the next scan that disagrees makes the user choose, instead of silently
-     * overwriting or ignoring a correction (spec §6.4: a missing date gives no default).
+     * Stamps `field_sources`. Hand-edited fields become `manual` without a date, so the next scan
+     * that disagrees makes the user choose instead of silently overwriting a correction (spec §6.4).
+     * Values taken from a document carry that document's type and issue date.
+     *
+     * @param  list<string>  $given  keys that were passed in
+     * @param  array{doc: string, issued_on: ?string}|null  $source
+     * @param  list<string>  $touch
      */
-    private function recordManualSources(Person $person, bool $isNew): void
+    private function recordSources(Person $person, bool $isNew, array $given, ?array $source, array $touch): void
     {
         $changed = $isNew
-            ? array_keys(array_filter($person->getAttributes(), fn ($value, $key) => in_array($key, Person::DOCUMENT_FIELDS, true) && $value !== null, ARRAY_FILTER_USE_BOTH))
+            ? array_filter($given, fn (string $key) => in_array($key, Person::DOCUMENT_FIELDS, true) && $person->getAttribute($key) !== null)
             : array_keys(array_intersect_key($person->getDirty(), array_flip(Person::DOCUMENT_FIELDS)));
+
+        $changed = array_values(array_unique([...$changed, ...array_intersect($touch, Person::DOCUMENT_FIELDS)]));
 
         if ($changed === []) {
             return;
         }
 
+        $stamp = ['doc' => $source['doc'] ?? 'manual', 'issued_on' => $source['issued_on'] ?? null];
         $sources = $person->field_sources ?? [];
         foreach ($changed as $field) {
-            $sources[$field] = ['doc' => 'manual', 'issued_on' => null];
+            $sources[$field] = $stamp;
         }
         $person->field_sources = $sources;
     }

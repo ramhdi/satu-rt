@@ -419,7 +419,18 @@ KK scan, additionally (applies to a full KK; for a partial KK only the person li
 - Compares the scanned member list with current open memberships of that card. **Anyone missing from a newer KK triggers a prompt**: "Pak Andi no longer appears on this KK. Died / married / divorced / moved?". The answer closes the membership (`left_on`, `leave_reason`) and, if applicable, records the matching mutation (`death`, `move_out`).
 - New members are added; their persons are matched or created.
 
-If the KTP/KK RT/RW and village equal `settings`, the review form pre-selects `legal_address = in_rt` (the user can override).
+If the KTP/KK RT/RW and village equal `settings`, the review form pre-selects `legal_address = in_rt` (the user can override). Leading zeros and letter case do not matter; a KTP, which has no separate RT/RW fields in our columns, sends an `address` hint (`rt`, `rw`, `village`) that is used only for this suggestion and never stored.
+
+#### Implementation (`App\Actions\Documents`, M1S7)
+Two Actions share one planner (`PlanDocument`): **`ReviewDocument`** (`POST /documents/review`) writes nothing and returns the plan; **`ApplyDocument`** (`POST /documents/apply`) recomputes the plan inside a transaction, with the matched rows locked, and executes it through the normal Actions. Input: `document_type`, `issued_on`, `received_on` (default today), then `person` (KTP, KIA) or `members[]` (KK) as *subjects*, `card` (KK, KIA) and `departures[]` (KK). A subject is `fields{}` (names as the person columns, blanks ignored), `person_id` (explicit match) or `create_new`, `choices{field: new|keep}`, optional `resident{…, mutation{}}`, `relationship`, `sequence`, `joined_on`, `leave_previous{reason, left_on}`.
+- **Matching**: explicit `person_id` > NIK > name + birth date, narrowed by the mother's name. A name match is automatic only when it is a single person and the two NIKs cannot contradict (a missing NIK on either side is fine); otherwise the status is `ambiguous` and the user picks a person or `create_new`. Two rows on one KK with the same person or NIK are refused.
+- **Differences** (`FieldDiff`, pure): only fields on the document; equal apart from case and spacing is no difference; an empty stored field is filled without a decision; defaults as in rule 2. An equal value on a *later* print moves its source date forward (a value typed by hand becomes document-backed).
+- **Nothing is saved until decided**: a difference without default needs a `choices` entry; an `ambiguous` person needs picking; a KK member who is on another card needs `leave_previous` (reason and date, then `MoveMemberToCard`); every member the KK no longer lists needs a `departures` entry, either `leave` (reason, date, optional `mutation`, recorded through `RecordMutation`) or `keep` (the scan missed them). A `leave` for a resident who is still active and left for death or moving, without a mutation, saves with the warning `departure_without_mutation`. Errors are keyed by position (`members.2.choices.occupation`).
+- **Header of an existing card** follows the same rule with the card's `issued_on` as the one date for all its fields (a header created from a KIA has no date and takes the KK). The card's `issued_on` moves to the new print unless the user kept an older value; a partial card scanned as a full KK becomes full. A KIA never edits an existing header.
+- **Older KK** than the stored card: persons are still matched and updated by the rule above, but memberships are not touched, nobody is "missing" and the warning `older_kk` is returned. A **partial KK** (`card.is_partial`) imports only the listed people and never asks about missing members.
+- **KIA**: creates a partial card (number, head name, address; no `issued_on`) when unknown and links the child with a null relationship; if the child is already on another card it only warns (`card_differs`). A KIA without a card number applies the person alone.
+- `person_documents`: one row per person on the document, with `family_card_id` for a KK only.
+- Audit: one `document_applied` event (type, date, counts, never names, numbers, images or OCR text).
 
 ### 6.5 NIK validation (shared rule)
 NIK = 16 digits: `PPKKCC DDMMYY SSSS`
@@ -617,6 +628,7 @@ GET    /sync/pull?since=
 POST   /sync/push
 
 POST   /scans                       multipart image + document_type → OCR result (not persisted)
+POST   /documents/review            what applying would do: matches, differences with defaults, missing members; writes nothing
 POST   /documents/apply             commit a reviewed scan or manual entry in one transaction (§6.4)
 
 GET    /dashboard
@@ -662,7 +674,7 @@ Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) sche
 - [x] Migrations & models for §6 (stages M1S1–M1S2: enums, sequence + `sync_row_stamp` trigger, `SyncSchema`/`PgSchema` helpers, `Syncable` trait, all §6.2/§6.3 tables except `users`, partial unique indexes, CHECK constraints, models, relations, factories, constraint tests). The `users` migration is M1S3.
 - [x] Mutation rules (M1S5): ledger state machine, `RegisterResident`, `RecordMutation`, `VoidMutation`, `MoveFamily`, status/unit projection, go-live rule.
 - [x] Records Actions (M1S6): units, persons (duplicate blocking, NIK warnings, manual sources), family cards, memberships (one open per person, one head per card, end, move to another card), resident updates, deletes, merge persons.
-- [ ] **`ApplyDocument` Action** (§6.4): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. Pure backend logic, fully unit-tested.
+- [x] **`ApplyDocument` / `ReviewDocument` Actions** (§6.4, M1S7): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. The HTTP endpoints come in M1S8.
 - [x] Document checklist queries (KK/KTP/KIA missing, turning 17) (M1S6).
 - [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in M2/M3).
 - [x] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, account Actions (M1S3).
