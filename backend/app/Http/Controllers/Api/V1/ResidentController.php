@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ResidentResource;
 use App\Models\Person;
 use App\Models\Resident;
+use App\Support\Reports\ResidentFilter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -28,24 +29,13 @@ class ResidentController extends Controller
      * List residents
      *
      * Filters: `search` (name), `status`, `legal_address`, `living_arrangement`, `lives_here`,
-     * `household_unit_id`, `age_min`, `age_max` (completed years today).
+     * `household_unit_id`, `sex`, `age_min`, `age_max` (completed years today).
      */
     public function index(Request $request): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', Resident::class);
 
-        $today = now()->startOfDay();
-        $residents = Resident::query()
-            ->with(['person', 'householdUnit'])
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
-            ->when($request->filled('legal_address'), fn ($q) => $q->where('legal_address', $request->string('legal_address')->toString()))
-            ->when($request->filled('living_arrangement'), fn ($q) => $q->where('living_arrangement', $request->string('living_arrangement')->toString()))
-            ->when($request->filled('lives_here'), fn ($q) => $q->where('lives_here', $request->boolean('lives_here')))
-            ->when($request->filled('household_unit_id'), fn ($q) => $q->where('household_unit_id', $request->string('household_unit_id')->toString()))
-            ->when($request->filled('search'), fn ($q) => $q->whereHas('person', fn ($p) => $p->whereRaw('lower(full_name) like ?', ['%'.mb_strtolower($request->string('search')->toString()).'%'])))
-            // Age n today = born on or before today - n years; "older than max" = born on or before today - (max+1) years.
-            ->when($request->filled('age_min'), fn ($q) => $q->whereHas('person', fn ($p) => $p->whereDate('birth_date', '<=', $today->copy()->subYearsNoOverflow($request->integer('age_min'))->toDateString())))
-            ->when($request->filled('age_max'), fn ($q) => $q->whereHas('person', fn ($p) => $p->whereDate('birth_date', '>', $today->copy()->subYearsNoOverflow($request->integer('age_max') + 1)->toDateString())))
+        $residents = ResidentFilter::apply(Resident::query()->with(['person', 'householdUnit']), $request->validate(ResidentFilter::RULES))
             ->orderBy(Person::query()->select('full_name')->whereColumn('persons.id', 'residents.person_id')->limit(1))
             ->paginate($this->perPage($request));
 

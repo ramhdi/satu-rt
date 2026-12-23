@@ -2,14 +2,11 @@
 
 namespace App\Filament\Widgets;
 
-use App\Enums\ResidentStatus;
-use App\Models\HouseholdUnit;
-use App\Models\Resident;
-use App\Support\Documents\DocumentChecklist;
+use App\Support\Reports\Dashboard;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
-/** Home screen numbers: population and the document checklist (spec §9; reports come in M1S9). */
+/** Home screen numbers: the same service as `GET /api/v1/dashboard` (spec §9), so panel and app never disagree. */
 class RtOverview extends StatsOverviewWidget
 {
     protected ?string $heading = 'Ringkasan RT';
@@ -17,15 +14,18 @@ class RtOverview extends StatsOverviewWidget
     /** @return list<Stat> */
     protected function getStats(): array
     {
-        $checklist = DocumentChecklist::counts();
+        $d = (new Dashboard)->compute();
 
         return [
-            Stat::make('Warga aktif', Resident::query()->where('status', ResidentStatus::Active->value)->count()),
-            Stat::make('Rumah berpenghuni', HouseholdUnit::query()->whereHas('residents', fn ($q) => $q->where('status', ResidentStatus::Active->value))->count()),
-            Stat::make('KK belum ada', $checklist[DocumentChecklist::KK_MISSING])->description('Warga beralamat di RT tanpa dokumen KK'),
-            Stat::make('KTP belum ada', $checklist[DocumentChecklist::KTP_MISSING])->description('Usia 17 tahun ke atas'),
-            Stat::make('KIA belum ada', $checklist[DocumentChecklist::KIA_MISSING])->description('Usia di bawah 17 tahun'),
-            Stat::make('Segera 17 tahun', $checklist[DocumentChecklist::TURNING_17])->description('Dalam 90 hari ke depan'),
+            Stat::make('Warga aktif', $d['residents']['active'])->description($d['residents']['living_here'].' tinggal di RT, '.$d['residents']['not_living_here'].' tinggal di luar'),
+            Stat::make('Kartu Keluarga', $d['family_cards'])->description('Masih punya anggota aktif'),
+            Stat::make('Rumah berpenghuni', $d['household_units']['occupied'])->description($d['household_units']['vacant'].' rumah kosong dari '.$d['household_units']['total']),
+            Stat::make('Mutasi bulan ini', $d['month']['births'] + $d['month']['moved_in'] + $d['month']['deaths'] + $d['month']['moved_out'])
+                ->description("Lahir {$d['month']['births']}, masuk {$d['month']['moved_in']}, meninggal {$d['month']['deaths']}, keluar {$d['month']['moved_out']}"),
+            Stat::make('KK belum ada', $d['documents_to_chase']['kk_missing'])->description('Warga beralamat di RT tanpa dokumen KK'),
+            Stat::make('KTP belum ada', $d['documents_to_chase']['ktp_missing'])->description('Usia 17 tahun ke atas'),
+            Stat::make('KIA belum ada', $d['documents_to_chase']['kia_missing'])->description('Usia di bawah 17 tahun'),
+            Stat::make('Segera 17 tahun', $d['documents_to_chase']['turning_17'])->description('Dalam 90 hari ke depan'),
         ];
     }
 }

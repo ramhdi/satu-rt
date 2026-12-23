@@ -20,8 +20,7 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        // One account per role, all with the password "password". The superuser keeps the
-        // email so the admin panel (which still logs in by email until M1S8) accepts it.
+        // One account per role, all with the password "password".
         $accounts = [
             ['admin', 'Dev Superuser', UserRole::Superuser, 'admin@satu-rt.test'],
             ['ketua', 'Dev Ketua RT', UserRole::Head, null],
@@ -34,6 +33,11 @@ class DatabaseSeeder extends Seeder
                 ['username' => $username],
                 ['name' => $name, 'role' => $role, 'email' => $email, 'password' => 'password', 'is_active' => true, 'must_change_password' => false],
             );
+        }
+
+        // Fake residents, houses and history (about 300 people). Skip with SEED_FAKE_DATA=false.
+        if (config('satu-rt.seed_fake_data')) {
+            $this->call(FakeDataSeeder::class);
         }
     }
 }

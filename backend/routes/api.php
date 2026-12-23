@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\HouseholdUnitController;
 use App\Http\Controllers\Api\V1\MutationController;
 use App\Http\Controllers\Api\V1\PersonController;
 use App\Http\Controllers\Api\V1\PingController;
+use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ResidentController;
 use App\Http\Controllers\Api\V1\SettingController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -69,6 +70,9 @@ Route::prefix('v1')->group(function (): void {
             Route::post('documents/review', [DocumentController::class, 'review']);
             Route::post('documents/apply', [DocumentController::class, 'apply']);
             Route::get('document-checklist', [DocumentController::class, 'checklist']);
+
+            Route::get('dashboard', [ReportController::class, 'dashboard']);
+            Route::get('reports/{id}', [ReportController::class, 'show'])->where('id', 'r[1-5]');
         });
     });
 });

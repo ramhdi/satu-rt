@@ -81,6 +81,7 @@ describe('satu-rt:reset-password', function () {
 
 describe('dev seeder', function () {
     it('creates one account per role, idempotently, in the local environment only', function () {
+        config(['satu-rt.seed_fake_data' => false]); // the fake residents have their own test
         $this->seed(DatabaseSeeder::class);
         expect(User::count())->toBe(0); // the test environment is not "local"
 

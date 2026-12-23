@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Syncable;
 use Database\Factories\FamilyCardFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,20 @@ class FamilyCard extends Model
     protected function casts(): array
     {
         return ['issued_on' => 'date:Y-m-d', 'is_partial' => 'boolean'];
+    }
+
+    /**
+     * Cards that still have a current member who is an active resident: the cards "in the RT" today.
+     *
+     * @param  Builder<FamilyCard>  $query
+     */
+    public function scopeInRt(Builder $query): void
+    {
+        $query->whereExists(fn ($q) => $q->selectRaw('1')->from('family_card_members as m')
+            ->join('residents as r', 'r.person_id', '=', 'm.person_id')
+            ->whereColumn('m.family_card_id', 'family_cards.id')
+            ->whereNull('m.deleted_at')->whereNull('m.left_on')
+            ->whereNull('r.deleted_at')->where('r.status', 'active'));
     }
 
     /** @return BelongsTo<Person, $this> */

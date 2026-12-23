@@ -591,6 +591,16 @@ All other screens remain readable offline from the local replica.
 - Exports are recorded in the activity log.
 - The official kelurahan/RW template for R2 is **TBD** (owner will provide); build R2 so the layout is isolated in one Blade view for easy adjustment.
 
+#### Implementation (M1S9)
+- Code: `App\Support\Reports`. `ReportCatalog::build($id, $params)` returns a `ReportData` (tables of plain rows) made by one builder per report (`Builders/`); `ReportRenderer` turns it into a PDF (dompdf, built-in Helvetica so a file stays a few KB) or an `.xlsx` (OpenSpout, one sheet per table). One data structure feeds both formats, so they cannot disagree. Layouts: `resources/views/reports/` (`generic` for R1/R3/R4/R5; **`r2-mutations` is the only file to change when the official R2 template arrives**).
+- Everything counts **active** residents only, through `Population`, which the dashboard (`Dashboard`) and R1 share, and `PopulationMovement` for R2/dashboard "this month". The invariants are tested: R1 total = dashboard active = R2 ending population. A family card counts as "in the RT" while it has a current member who is an active resident (`FamilyCard::inRt()`; used by the dashboard and R3).
+- Ages are completed years on the report date. People without a birth date are counted in an "unknown" row, never dropped. Voters = 17 or older, or married (registered or not).
+- R2 parameter `month=YYYY-MM` (default: this month; the future is refused). R5 parameters: `list` = `voters | under_5 | elderly | not_living_here | documents | custom` (`documents` also needs `key` = a checklist key), the resident-list filters (`ResidentFilter`, shared with `GET /residents`), and `include_nik=1`. **R5 leaves the NIK out unless asked**: these files get forwarded in chat apps.
+- Every successful export writes a `report_exported` audit event with the report id, format, row count and the parameters, **without** the free-text `search` filter, names or numbers. A failed request logs nothing.
+
+#### Fake data (development only)
+`FakeDataSeeder` (run by `db:seed` locally; `SEED_FAKE_DATA=false` skips it): 80 houses, ~310 people (~283 active) in ~115 family cards, go-live three years ago, with births, deaths, arrivals, whole families leaving, moves between houses, boarders with partial KKs and a legal address elsewhere, residents living elsewhere, children without KTP/KIA and teenagers turning 17 soon. It writes through the normal Actions, so the ledger rules hold (tested). NIKs use province code 99; names come from a seeded faker, so every run produces the same data.
+
 ---
 
 ## 10. API outline (`/api/v1`)
@@ -638,7 +648,7 @@ POST   /documents/review            what applying would do: matches, differences
 POST   /documents/apply             commit a reviewed scan or manual entry in one transaction (§6.4)
 
 GET    /dashboard
-GET    /reports/{report_id}?format=pdf|xlsx&...
+GET    /reports/{r1..r5}?format=pdf|xlsx&...      R2: month=YYYY-MM · R5: list=voters|under_5|elderly|not_living_here|documents|custom, key, include_nik, resident filters (§9)
 ```
 
 NIK and KK number are search filters (`?nik=`, `?number=`), never part of a resource path, so they stay out of URLs and logs.
@@ -687,10 +697,11 @@ Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) sche
 - [x] API auth (M1S4): login by username (rate limited, same answer for every failure), device tokens with sliding 90-day expiry, logout, me, change password, forced-change enforcement, device list/revoke, user directory, user management endpoints, stable error `code`s.
 - [x] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates one local-only account per role (`admin`, `ketua`, `sekretaris`, `bendahara`, password `password`); the superuser still has the email `admin@satu-rt.test`, but both the panel and the API sign in by username (`admin`).
 - [x] Activity logging (M1S5): automatic model audit, explicit account events, device stamping.
-- [x] REST API (§10, M1S8) with Scramble OpenAPI at `/docs/api.json` (36 paths; local only unless the `viewApiDocs` gate allows). Reports and dashboard endpoints are M1S9, scans M3, sync M4.
-- [x] Filament panel (M1S8): username login, forced password change, resources for houses, persons (with merge), family cards (members manager), residents (register, record mutation, delete), mutations (void), users, audit log, RT settings, overview widget. Every write goes through the Actions; domain errors show as notifications. The dashboard widget is a first cut; M1S9 replaces its queries with the shared dashboard service.
-- [ ] Reports R1–R5 (PDF + Excel), dashboard endpoint.
-- [ ] Seeders with realistic **fake** data (~80 units, ~300 persons/residents, a few partial KKs, residents not living here, children without KTP).
+- [x] REST API (§10, M1S8) with Scramble OpenAPI at `/docs/api.json` (local only unless the `viewApiDocs` gate allows). Dashboard and report endpoints are M1S9, scans M3, sync M4.
+- [x] Filament panel (M1S8): username login, forced password change, resources for houses, persons (with merge), family cards (members manager), residents (register, record mutation, delete), mutations (void), users, audit log, RT settings, overview widget. Every write goes through the Actions; domain errors show as notifications. The overview widget uses the shared dashboard service (M1S9).
+- [x] Dashboard service and endpoint, reports R1–R5 as PDF + Excel with audited exports (M1S9; see §9 "Implementation"). R2's layout awaits the official template.
+- [x] Seeders with realistic **fake** data (§9 "Fake data"; M1S9).
+- [ ] Fresh-clone test: a new clone of the branch comes up with `./dev up`, passes `./dev check` and serves the seeded data (M1S9).
 
 ### M2 — Mobile app (online)
 - [ ] Generated Dart client from OpenAPI; regeneration script.
