@@ -38,7 +38,7 @@ A Laravel Boost MCP server is configured in `.mcp.json` (docs search, schema, ro
 
 - Backend API: http://localhost:8080/api/v1/ping · `/api/v1/health` (checks DB + OCR)
 - API docs (OpenAPI): http://localhost:8080/docs/api · `/docs/api.json`
-- Admin panel: http://localhost:8080/admin — dev login `admin@satu-rt.test` / `password` (local env only, from the seeder)
+- Admin panel: http://localhost:8080/admin — dev login `admin@satu-rt.test` / `password` (local env only, from the seeder; the API logs in by username: `admin`, `ketua`, `sekretaris`, `bendahara`, all with `password`)
 - OCR service: http://localhost:8001/health · `/docs`
 
 All ports bind to `127.0.0.1` only. Ports 80/443/4321 are used by another project on this VPS — do not bind them.
@@ -68,4 +68,5 @@ All ports bind to `127.0.0.1` only. Ports 80/443/4321 are used by another projec
 - Work on a branch (currently `p1-backend-core`) and commit per stage; never commit to `main` or merge into it. The user squash-merges and adds a version label (v0.1.0 = M0; one minor version per milestone; stages are named M1S1, M1S2, …).
 - Each stage ends with `./dev check` green, spec checkboxes ticked and a one-line handoff note in the project-state memory.
 - Tests must never touch the dev database: `backend/tests/bootstrap.php` forces `satu_rt_test` and `tests/TestCase.php` refuses to run otherwise (the container's env otherwise wins over phpunit.xml). If you add a test base class, keep that guard.
+- Authorization: policies in `app/Policies` (+ gates in `AppServiceProvider`) implement the spec §3 matrix; Actions never check *who* acts (the CLI has no actor), callers authorise first. `PermissionMatrixTest` must change together with the spec table.
 - Sync-aware migrations: use `SyncSchema::columns()` + `SyncSchema::attachTrigger()` and the `Syncable` model trait (spec §6.1); never set `version` / `sync_revision` in PHP.

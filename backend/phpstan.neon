@@ -8,3 +8,5 @@ parameters:
         - routes
         - database
     tmpDir: /tmp/phpstan
+    # Read model casts() from the method body so enum casts are typed (not just the docblock).
+    parseModelCastsMethod: true

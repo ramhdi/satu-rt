@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -25,21 +26,49 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
+            'name' => fake('id_ID')->name(),
+            'username' => 'u'.fake()->unique()->numerify('########'),
+            'email' => null,
             'password' => static::$password ??= Hash::make('password'),
+            'role' => UserRole::Secretary,
+            'must_change_password' => false,
+            'is_active' => true,
             'remember_token' => Str::random(10),
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public function role(UserRole $role): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
-        ]);
+        return $this->state(['role' => $role]);
+    }
+
+    public function superuser(): static
+    {
+        return $this->role(UserRole::Superuser);
+    }
+
+    public function head(): static
+    {
+        return $this->role(UserRole::Head);
+    }
+
+    public function secretary(): static
+    {
+        return $this->role(UserRole::Secretary);
+    }
+
+    public function treasurer(): static
+    {
+        return $this->role(UserRole::Treasurer);
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(['is_active' => false]);
+    }
+
+    public function mustChangePassword(): static
+    {
+        return $this->state(['must_change_password' => true]);
     }
 }

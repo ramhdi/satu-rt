@@ -11,3 +11,9 @@ it('lets a signed-in user open the admin panel', function () {
         ->get('/admin')
         ->assertOk();
 });
+
+it('keeps deactivated users out of the admin panel', function () {
+    $this->actingAs(User::factory()->inactive()->create())
+        ->get('/admin')
+        ->assertForbidden();
+});

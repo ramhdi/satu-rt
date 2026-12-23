@@ -74,6 +74,7 @@ Permissions *(proposed matrix; finance rows apply from M6)*:
 | View persons, residents, houses, reports | ✓ | ✓ | ✓ | ✓ |
 | Create/edit persons, family cards, residents, units, mutations; apply scanned documents | ✓ | ✓ | ✓ | – |
 | Void a mutation; merge persons | ✓ | ✓ | – | – |
+| Delete (tombstone) a record; mutations and documents are append-only and never deleted | ✓ | ✓ | – | – |
 | Edit `settings` (RT identity, go-live date) | ✓ | ✓ | – | – |
 | Export reports (always logged) | ✓ | ✓ | ✓ | ✓ |
 | View the audit log | ✓ | ✓ | – | – |
@@ -83,9 +84,11 @@ Permissions *(proposed matrix; finance rows apply from M6)*:
 | Finance (M6) | read/write | read/write | read | read/write |
 
 - Expected 3–5 accounts total.
+- Nobody manages their own account through account management (they cannot deactivate or reset themselves): own password changes use *change password*, own devices can be revoked by anyone with an administrative role (lost phone).
+- Account rules are implemented in `App\Actions\Users` (create, update, deactivate, reactivate, reset and change password, transfer head); policies and gates in `App\Policies` and `AppServiceProvider` encode the matrix above, and `PermissionMatrixTest` mirrors it row by row.
 - At least one active `superuser` must always exist; the last one cannot be deactivated or demoted. Only a superuser can create or remove another superuser.
 - Users are **deactivated, never deleted** (audit trail integrity). Usernames stay reserved.
-- Deactivating a user **revokes all their device tokens immediately**; their phones are wiped on next contact.
+- Deactivating a user **revokes all their device tokens, web sessions and remember token immediately**; their phones are wiped on next contact. A password reset does the same.
 - **Handover**: when a new Ketua RT is elected, the superuser (or the outgoing head) transfers the head role to another active user. The outgoing head becomes `secretary` by default, or is deactivated. Command: `php artisan satu-rt:transfer-head {username} [--deactivate-old]`.
 - **Bootstrap** (server operator, once): `php artisan satu-rt:create-superuser {username}` creates the first account. The superuser then creates the head account and fills in `settings`. The dev seeder creates a local-only superuser.
 - **Forgotten passwords** (no email reset exists): a user with the right to manage the account sets a temporary password; the account then has `must_change_password` and the user is forced to choose a new one at next login. If every privileged user is locked out, the server operator runs `php artisan satu-rt:reset-password {username}`.
@@ -380,7 +383,7 @@ RT identity for report headers and legal-address matching: `rt_number`, `rw_numb
 | is_active | bool | |
 | last_login_at | timestamptz nullable | |
 
-- Only one active `head` at a time (Action + partial unique index); at least one active `superuser` (Action).
+- Only one active `head` at a time (Action + partial unique index); at least one active `superuser` (Action). The username cannot be changed after creation. An account created by someone else has `must_change_password = true` by default.
 - Not linked to `persons`: an account must not depend on resident data, even though the RT head is usually also a resident.
 - The default Laravel tables change accordingly: `users.email` becomes nullable (unique when set) and the email password-reset table is dropped, `sessions` stays (web panel).
 - Devices are Sanctum `personal_access_tokens` (name = device name). Expiry is **sliding** (90 days of inactivity): middleware extends `expires_at` on use.
@@ -642,8 +645,9 @@ Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) sche
 - [ ] **`ApplyDocument` Action** (§6.4): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. Pure backend logic, fully unit-tested.
 - [ ] Document checklist queries (KK/KTP/KIA missing, turning 17).
 - [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in M2/M3).
-- [ ] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, forced password change, sliding token expiry middleware, minimal user directory in the API.
-- [ ] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates a local-only superuser (replaces the placeholder `admin@satu-rt.test`).
+- [x] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, account Actions (M1S3).
+- [ ] Forced password change enforcement, sliding token expiry middleware, minimal user directory in the API (M1S4).
+- [x] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates one local-only account per role (`admin`, `ketua`, `sekretaris`, `bendahara`, password `password`); the superuser keeps the email `admin@satu-rt.test` because the Filament login is still email-based until M1S8.
 - [ ] Activity logging.
 - [ ] REST API (§10) + Scramble OpenAPI.
 - [ ] Filament panel: resources for all entities, dashboard widgets, user management; admin login by username.
