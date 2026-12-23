@@ -8,3 +8,8 @@ parameters:
         - routes
         - database
     tmpDir: /tmp/phpstan
+    ignoreErrors:
+        # TEMPORARY (stage 1): remove once the first model uses the Syncable trait (stage 2).
+        -
+            identifier: trait.unused
+            path: app/Models/Concerns/Syncable.php

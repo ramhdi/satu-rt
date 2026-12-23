@@ -1,0 +1,355 @@
+{
+  "description": "Shared NIK test vectors (backend App\\Support\\Nik and the Dart mirror). All NIKs are fake: province code 99 does not exist. 'today' is fixed so the century rule is deterministic.",
+  "today": "2026-12-23",
+  "vectors": [
+    {
+      "name": "male, consistent",
+      "nik": "9901011705900001",
+      "birth_date": "1990-05-17",
+      "sex": "male",
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "male",
+        "serial": "0001"
+      }
+    },
+    {
+      "name": "female, day+40, consistent",
+      "nik": "9901015705900002",
+      "birth_date": "1990-05-17",
+      "sex": "female",
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "female",
+        "serial": "0002"
+      }
+    },
+    {
+      "name": "NIK only, nothing to compare",
+      "nik": "9901011705900001",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "male",
+        "serial": "0001"
+      }
+    },
+    {
+      "name": "female NIK, male given",
+      "nik": "9901015705900002",
+      "birth_date": "1990-05-17",
+      "sex": "male",
+      "warnings": [
+        "nik_sex_mismatch"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "female",
+        "serial": "0002"
+      }
+    },
+    {
+      "name": "birth day differs",
+      "nik": "9901011705900001",
+      "birth_date": "1990-05-18",
+      "sex": "male",
+      "warnings": [
+        "nik_birthdate_mismatch"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "male",
+        "serial": "0001"
+      }
+    },
+    {
+      "name": "birth year differs",
+      "nik": "9901011705900001",
+      "birth_date": "1991-05-17",
+      "sex": "male",
+      "warnings": [
+        "nik_birthdate_mismatch"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "male",
+        "serial": "0001"
+      }
+    },
+    {
+      "name": "century is ignored when comparing",
+      "nik": "9901011705900001",
+      "birth_date": "1890-05-17",
+      "sex": "male",
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "male",
+        "serial": "0001"
+      }
+    },
+    {
+      "name": "child",
+      "nik": "9901010403150003",
+      "birth_date": "2015-03-04",
+      "sex": "male",
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "2015-03-04",
+        "sex": "male",
+        "serial": "0003"
+      }
+    },
+    {
+      "name": "year 25 is read as 2025",
+      "nik": "9901010101250004",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "2025-01-01",
+        "sex": "male",
+        "serial": "0004"
+      }
+    },
+    {
+      "name": "year 27 would be future, read as 1927",
+      "nik": "9901010101270005",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1927-01-01",
+        "sex": "male",
+        "serial": "0005"
+      }
+    },
+    {
+      "name": "31 February is invalid",
+      "nik": "9901013102900006",
+      "birth_date": null,
+      "sex": "male",
+      "warnings": [
+        "nik_invalid_birthdate"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": null,
+        "sex": "male",
+        "serial": "0006"
+      }
+    },
+    {
+      "name": "female with invalid date (day 71)",
+      "nik": "9901017102900007",
+      "birth_date": null,
+      "sex": "female",
+      "warnings": [
+        "nik_invalid_birthdate"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": null,
+        "sex": "female",
+        "serial": "0007"
+      }
+    },
+    {
+      "name": "day 00 is invalid",
+      "nik": "9901010001900008",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [
+        "nik_invalid_birthdate"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": null,
+        "sex": "male",
+        "serial": "0008"
+      }
+    },
+    {
+      "name": "month 13 is invalid",
+      "nik": "9901010113900009",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [
+        "nik_invalid_birthdate"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": null,
+        "sex": "male",
+        "serial": "0009"
+      }
+    },
+    {
+      "name": "zero serial",
+      "nik": "9901011705900000",
+      "birth_date": "1990-05-17",
+      "sex": "male",
+      "warnings": [
+        "nik_zero_serial"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "male",
+        "serial": "0000"
+      }
+    },
+    {
+      "name": "29 Feb 2000 is a real date",
+      "nik": "9901012902000010",
+      "birth_date": "2000-02-29",
+      "sex": "male",
+      "warnings": [],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "2000-02-29",
+        "sex": "male",
+        "serial": "0010"
+      }
+    },
+    {
+      "name": "29 Feb 1990 is not",
+      "nik": "9901012902900011",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [
+        "nik_invalid_birthdate"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": null,
+        "sex": "male",
+        "serial": "0011"
+      }
+    },
+    {
+      "name": "invalid date: given birth date is not compared",
+      "nik": "9901013102900006",
+      "birth_date": "1990-02-28",
+      "sex": "male",
+      "warnings": [
+        "nik_invalid_birthdate"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": null,
+        "sex": "male",
+        "serial": "0006"
+      }
+    },
+    {
+      "name": "several warnings, fixed order",
+      "nik": "9901015705900000",
+      "birth_date": "1990-05-18",
+      "sex": "male",
+      "warnings": [
+        "nik_zero_serial",
+        "nik_birthdate_mismatch",
+        "nik_sex_mismatch"
+      ],
+      "parsed": {
+        "province": "99",
+        "regency": "01",
+        "district": "01",
+        "birth_date": "1990-05-17",
+        "sex": "female",
+        "serial": "0000"
+      }
+    },
+    {
+      "name": "too short",
+      "nik": "99010117059000",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [
+        "nik_invalid_format"
+      ],
+      "parsed": null
+    },
+    {
+      "name": "letters",
+      "nik": "99010117059000AB",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [
+        "nik_invalid_format"
+      ],
+      "parsed": null
+    },
+    {
+      "name": "17 digits",
+      "nik": "99010117059000011",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [
+        "nik_invalid_format"
+      ],
+      "parsed": null
+    },
+    {
+      "name": "empty",
+      "nik": "",
+      "birth_date": null,
+      "sex": null,
+      "warnings": [
+        "nik_invalid_format"
+      ],
+      "parsed": null
+    }
+  ]
+}

@@ -95,6 +95,8 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
+            // Without this, Laravel's offset-less timestamps would be read as UTC by timestamptz.
+            'timezone' => env('DB_TIMEZONE', 'Asia/Jakarta'),
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],

@@ -25,6 +25,7 @@ services:
     working_dir: /app
     volumes:
       - ../backend:/app
+      - ../docs:/docs:ro   # shared fixtures (docs/fixtures) used by tests
     environment: &app-env
       APP_ENV: local
       APP_DEBUG: "true"

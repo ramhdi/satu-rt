@@ -636,11 +636,11 @@ KTP/KK/KIA data is personal data under **UU PDP (UU No. 27/2022)**.
 
 ### P1 — Backend core + web panel
 Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and the document/mutation rules with tests → (3) users, roles, login → (4) REST API → (5) Filament → (6) reports and dashboard → (7) seeders. Each step ends with a passing `./dev check`.
-- [ ] Migrations & models for §6 (UUIDv7, version, sync_revision trigger + sequence, soft deletes, partial unique indexes, `settings`, users table altered to username/role).
+- [ ] Migrations & models for §6 (stage 1 done: PHP enums, sequence + `sync_row_stamp` trigger, `SyncSchema` helpers, `Syncable` model trait, timezone; remaining: tables, indexes, models) (UUIDv7, version, sync_revision trigger + sequence, soft deletes, partial unique indexes, `settings`, users table altered to username/role).
 - [ ] Actions: units; persons; family cards and memberships; residents; record/void mutations with status derivation; move family; merge persons.
 - [ ] **`ApplyDocument` Action** (§6.4): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. Pure backend logic, fully unit-tested.
 - [ ] Document checklist queries (KK/KTP/KIA missing, turning 17).
-- [ ] NIK validator + shared test vectors.
+- [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in P2/P3).
 - [ ] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, forced password change, sliding token expiry middleware, minimal user directory in the API.
 - [ ] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates a local-only superuser (replaces the placeholder `admin@satu-rt.test`).
 - [ ] Activity logging.

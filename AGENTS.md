@@ -62,3 +62,10 @@ All ports bind to `127.0.0.1` only. Ports 80/443/4321 are used by another projec
 - Backend tests run against the real Postgres test DB `satu_rt_test` (created by `deploy/initdb`), not SQLite — the design relies on Postgres features.
 - PHPStan analyses `app`, `routes`, `database` (not `tests`: it can't see Pest's closure `$this`).
 - Mobile widget tests override Riverpod providers rather than hitting the network.
+
+## Git workflow
+
+- Work on a branch (currently `p1-backend-core`) and commit per stage; never commit to `main` or merge into it. The user squash-merges and adds a version label (v0.1.0 = P0; one minor version per phase).
+- Each stage ends with `./dev check` green, spec checkboxes ticked and a one-line handoff note in the project-state memory.
+- Tests must never touch the dev database: `backend/tests/bootstrap.php` forces `satu_rt_test` and `tests/TestCase.php` refuses to run otherwise (the container's env otherwise wins over phpunit.xml). If you add a test base class, keep that guard.
+- Sync-aware migrations: use `SyncSchema::columns()` + `SyncSchema::attachTrigger()` and the `Syncable` model trait (spec §6.1); never set `version` / `sync_revision` in PHP.
