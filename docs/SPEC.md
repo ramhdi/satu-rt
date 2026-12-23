@@ -1,6 +1,6 @@
 # Satu RT — Product & Technical Specification
 
-Status: **v1.2 (P0 scaffold done; data model revised, see §6 and §14 for what is proposed)** · Last updated: 2026-12-23
+Status: **v1.3 (P0 scaffold done; data model and accounts specified, see §14 for what is proposed)** · Last updated: 2026-12-23
 
 Satu RT is a resident administration app for a single Indonesian RT (Rukun Tetangga, ~300 residents). Its users are the RT administrators — primarily the Ketua RT — who are often older, non-technical people using low-to-mid-range Android phones.
 
@@ -60,15 +60,36 @@ Code, database tables/columns, and enum values are in **English**. The UI is **B
 ## 3. Users, roles & UX principles
 
 ### Roles
-| Role        | Population data | Reports | Finance (P6) | Manage users |
-|-------------|-----------------|---------|--------------|--------------|
-| `head`      | read/write      | yes     | read/write   | yes          |
-| `secretary` | read/write      | yes     | read         | no           |
-| `treasurer` | read            | yes     | read/write   | no           |
+| Role | UI name | Purpose |
+|---|---|---|
+| `superuser` | Admin Sistem | The "IT person": first account, sets up everything (RT identity, users, devices), maintains the system |
+| `head` | Ketua RT | Runs the RT: full population data, voids and merges, manages secretary/treasurer accounts |
+| `secretary` | Sekretaris | Routine data entry and reports |
+| `treasurer` | Bendahara | Read-only on population data; finance in P6 |
 
-- Expected 2–4 accounts total.
-- Users are **deactivated, never deleted** (audit trail integrity).
-- **Handover**: when a new Ketua RT is elected, the outgoing head (or a server-side artisan command as fallback) promotes another user to `head`; the old head is demoted or deactivated. Command: `php artisan satu-rt:transfer-head {username}`.
+Permissions *(proposed matrix; finance rows apply from P6)*:
+
+| Action | superuser | head | secretary | treasurer |
+|---|:-:|:-:|:-:|:-:|
+| View persons, residents, houses, reports | ✓ | ✓ | ✓ | ✓ |
+| Create/edit persons, family cards, residents, units, mutations; apply scanned documents | ✓ | ✓ | ✓ | – |
+| Void a mutation; merge persons | ✓ | ✓ | – | – |
+| Edit `settings` (RT identity, go-live date) | ✓ | ✓ | – | – |
+| Export reports (always logged) | ✓ | ✓ | ✓ | ✓ |
+| View the audit log | ✓ | ✓ | – | – |
+| Create/deactivate secretary and treasurer accounts, reset their passwords, revoke their devices | ✓ | ✓ | – | – |
+| Create/deactivate `head` or `superuser` accounts, reset their passwords | ✓ | – | – | – |
+| Transfer the head role | ✓ | ✓ | – | – |
+| Finance (P6) | read/write | read/write | read | read/write |
+
+- Expected 3–5 accounts total.
+- At least one active `superuser` must always exist; the last one cannot be deactivated or demoted. Only a superuser can create or remove another superuser.
+- Users are **deactivated, never deleted** (audit trail integrity). Usernames stay reserved.
+- Deactivating a user **revokes all their device tokens immediately**; their phones are wiped on next contact.
+- **Handover**: when a new Ketua RT is elected, the superuser (or the outgoing head) transfers the head role to another active user. The outgoing head becomes `secretary` by default, or is deactivated. Command: `php artisan satu-rt:transfer-head {username} [--deactivate-old]`.
+- **Bootstrap** (server operator, once): `php artisan satu-rt:create-superuser {username}` creates the first account. The superuser then creates the head account and fills in `settings`. The dev seeder creates a local-only superuser.
+- **Forgotten passwords** (no email reset exists): a user with the right to manage the account sets a temporary password; the account then has `must_change_password` and the user is forced to choose a new one at next login. If every privileged user is locked out, the server operator runs `php artisan satu-rt:reset-password {username}`.
+- The superuser account is for setup and maintenance; day-to-day entry should use the head/secretary accounts. Its actions are audited like any other.
 
 ### UX principles (mobile is primary)
 - Designed for older, non-technical users on low-end Android phones.
@@ -349,15 +370,20 @@ RT identity for report headers and legal-address matching: `rt_number`, `rw_numb
 |---|---|---|
 | id | bigint PK | |
 | name | string | |
-| username | string unique | login identifier |
-| email | string nullable | not used for login |
+| username | string | login identifier; lowercase, letters/digits/`.`/`_`; unique case-insensitively (unique index on `lower(username)`) |
+| email | string nullable | not used for login or password reset |
 | phone | string nullable | |
-| password | string | hashed |
-| role | `head\|secretary\|treasurer` | |
+| password | string | hashed, minimum 8 characters |
+| must_change_password | bool | set after an admin-assigned temporary password |
+| role | `superuser\|head\|secretary\|treasurer` | |
 | is_active | bool | |
 | last_login_at | timestamptz nullable | |
 
-Only one active `head` at a time (Action + partial unique index).
+- Only one active `head` at a time (Action + partial unique index); at least one active `superuser` (Action).
+- Not linked to `persons`: an account must not depend on resident data, even though the RT head is usually also a resident.
+- The default Laravel tables change accordingly: `users.email` becomes nullable (unique when set) and the email password-reset table is dropped, `sessions` stays (web panel).
+- Devices are Sanctum `personal_access_tokens` (name = device name). Expiry is **sliding** (90 days of inactivity): middleware extends `expires_at` on use.
+- Devices receive a minimal read-only directory (`id`, `name`) in sync pull so offline screens can show "recorded by"; never passwords, roles or usernames.
 
 #### `activity_log`
 Provided by `spatie/laravel-activitylog`. Logs every create/update/delete/void on syncable entities, plus user management, logins, document applications and report exports. Stores `causer` (user), device token id, before/after attributes.
@@ -463,7 +489,7 @@ A **duplicate NIK or KK number blocks the save** and shows the existing record s
 6. The head can list and **revoke devices** (from app or web panel). A revoked device is wiped on its next sync (server returns 401 → app clears local DB and secure storage).
 
 ### Local data
-- Encrypted SQLite (drift + SQLCipher) containing every syncable table (§6.1), `settings`, and the dashboard snapshot. Voided mutations are kept (flagged).
+- Encrypted SQLite (drift + SQLCipher) containing every syncable table (§6.1), `settings`, the minimal user directory (id, name), and the dashboard snapshot. Voided mutations are kept (flagged).
 - ~300 residents → full dataset is small; the app keeps a **full replica**.
 
 ### Pull (server → device)
@@ -545,11 +571,13 @@ All endpoints except login require a Sanctum bearer token. JSON, snake_case. Err
 POST   /auth/login                  username, password, device_name → token, user
 POST   /auth/logout                 revoke current device token
 GET    /auth/me
-GET    /devices                     (head) list device tokens
-DELETE /devices/{id}                (head) revoke
+GET    /devices                     (head, superuser) list device tokens
+DELETE /devices/{id}                (head, superuser) revoke
 
-GET    /users  POST /users  PATCH /users/{id}           (head)
-POST   /users/{id}/transfer-head                         (head)
+GET    /users  POST /users  PATCH /users/{id}           (head: secretary/treasurer only; superuser: all)
+POST   /users/{id}/reset-password                        sets a temporary password, forces change at next login
+POST   /auth/change-password                             current + new password
+POST   /users/{id}/transfer-head                         (head, superuser)
 GET    /settings    PATCH /settings                      (PATCH: head)
 
 GET    /household-units  POST  GET/{id}  PATCH/{id}  DELETE/{id}
@@ -583,7 +611,8 @@ KTP/KK/KIA data is personal data under **UU PDP (UU No. 27/2022)**.
 - HTTPS only (Caddy). HSTS.
 - Login rate limiting (5 attempts / minute / username+IP) and temporary lockout.
 - Passwords hashed (Laravel default). Minimum 8 characters.
-- Device-scoped tokens, revocable; inactive expiry 90 days.
+- Device-scoped tokens, revocable; sliding expiry after 90 days of inactivity. Deactivating a user revokes all their tokens.
+- No email-based password reset; resets are done by an authorised user or the server operator (§3). Two-factor login is **not** in v1; revisit before production.
 - Local mobile DB encrypted (SQLCipher); key in Android Keystore via secure storage.
 - No scan images persisted server-side; no images/OCR text in logs.
 - OCR service and database are not publicly reachable.
@@ -612,7 +641,8 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 - [ ] **`ApplyDocument` Action** (§6.4): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. Pure backend logic, fully unit-tested.
 - [ ] Document checklist queries (KK/KTP/KIA missing, turning 17).
 - [ ] NIK validator + shared test vectors.
-- [ ] Users, roles, policies; head transfer command/endpoint.
+- [ ] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, forced password change, sliding token expiry middleware, minimal user directory in the API.
+- [ ] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates a local-only superuser (replaces the placeholder `admin@satu-rt.test`).
 - [ ] Activity logging.
 - [ ] REST API (§10) + Scramble OpenAPI.
 - [ ] Filament panel: resources for all entities, dashboard widgets, user management; admin login by username.
@@ -689,6 +719,7 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 - Guests/visitors are out of scope.
 - Legal residents who live elsewhere for now are a simple `lives_here` yes/no column, with no event history and no `away` status.
 - Timezone is WIB (UTC+7, `Asia/Jakarta`).
+- Accounts: roles `superuser` (first account, sets everything up), `head`, `secretary`, `treasurer`; username login; password reset by an authorised user or the server operator; sliding 90-day device tokens; minimal user directory synced to devices; users not linked to persons; two-factor login not in v1 (§3, §6.3, §11).
 
 ### Proposed defaults, not yet explicitly confirmed (marked *(proposed)* in §6)
 - Unit = one dwelling a household lives in (each kontrakan door or kos room is a unit); dues in P6 are per unit.
