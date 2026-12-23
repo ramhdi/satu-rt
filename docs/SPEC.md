@@ -1,6 +1,6 @@
 # Satu RT — Product & Technical Specification
 
-Status: **v1.3 (P0 scaffold done; data model and accounts specified, see §14 for what is proposed)** · Last updated: 2026-12-23
+Status: **v1.3 (M0 scaffold done; data model and accounts specified, see §14 for what is proposed)** · Last updated: 2026-12-23
 
 Satu RT is a resident administration app for a single Indonesian RT (Rukun Tetangga, ~300 residents). Its users are the RT administrators — primarily the Ketua RT — who are often older, non-technical people using low-to-mid-range Android phones.
 
@@ -16,7 +16,7 @@ This document is the single source of truth for building the system. It is writt
 2. **Dashboard & reports** (primary): population summary, monthly mutation report, lists, document checklists, exportable as PDF/Excel.
 3. **Document scan** (primary, mobile): photograph a KTP, KK or KIA; OCR pre-fills the form; conflicts with existing data are resolved by document issue date, always with human confirmation before saving.
 4. **Offline-capable mobile app**: browse data and enter drafts/scans without connectivity; sync later.
-5. **Finance** (later phase): monthly dues, event donations, cash book.
+5. **Finance** (later milestone): monthly dues, event donations, cash book.
 
 ### Non-goals (for now)
 - Multi-tenancy (multiple RTs/RWs). The system serves exactly one RT.
@@ -51,9 +51,9 @@ Code, database tables/columns, and enum values are in **English**. The UI is **B
 | `head` (role)           | Ketua RT                 | RT head |
 | `secretary` (role)      | Sekretaris               | |
 | `treasurer` (role)      | Bendahara                | |
-| `dues`                  | Iuran                    | Recurring household fee (phase 6) |
-| `donation`              | Sumbangan / Donasi       | Event-based contribution (phase 6) |
-| `cash_book`             | Buku kas                 | Ledger of income/expenses (phase 6) |
+| `dues`                  | Iuran                    | Recurring household fee (milestone 6) |
+| `donation`              | Sumbangan / Donasi       | Event-based contribution (milestone 6) |
+| `cash_book`             | Buku kas                 | Ledger of income/expenses (milestone 6) |
 
 ---
 
@@ -65,9 +65,9 @@ Code, database tables/columns, and enum values are in **English**. The UI is **B
 | `superuser` | Admin Sistem | The "IT person": first account, sets up everything (RT identity, users, devices), maintains the system |
 | `head` | Ketua RT | Runs the RT: full population data, voids and merges, manages secretary/treasurer accounts |
 | `secretary` | Sekretaris | Routine data entry and reports |
-| `treasurer` | Bendahara | Read-only on population data; finance in P6 |
+| `treasurer` | Bendahara | Read-only on population data; finance in M6 |
 
-Permissions *(proposed matrix; finance rows apply from P6)*:
+Permissions *(proposed matrix; finance rows apply from M6)*:
 
 | Action | superuser | head | secretary | treasurer |
 |---|:-:|:-:|:-:|:-:|
@@ -80,7 +80,7 @@ Permissions *(proposed matrix; finance rows apply from P6)*:
 | Create/deactivate secretary and treasurer accounts, reset their passwords, revoke their devices | ✓ | ✓ | – | – |
 | Create/deactivate `head` or `superuser` accounts, reset their passwords | ✓ | – | – | – |
 | Transfer the head role | ✓ | ✓ | – | – |
-| Finance (P6) | read/write | read/write | read | read/write |
+| Finance (M6) | read/write | read/write | read | read/write |
 
 - Expected 3–5 accounts total.
 - At least one active `superuser` must always exist; the last one cannot be deactivated or demoted. Only a superuser can create or remove another superuser.
@@ -177,7 +177,7 @@ Build split APKs per ABI to keep download size small.
 |---|---|
 | Framework | FastAPI, Python 3.13 (newest version `paddlepaddle` supports) |
 | Dependencies | **uv**: `pyproject.toml` + committed `uv.lock`; image build uses `uv sync --locked` |
-| OCR engine | PaddleOCR 3.x (CPU), `paddlepaddle==3.2.2` pinned (added in P3, see §7) |
+| OCR engine | PaddleOCR 3.x (CPU), `paddlepaddle==3.2.2` pinned (added in M3, see §7) |
 | Image ops | OpenCV (deskew, contrast, perspective fallback) |
 | Tests | pytest with fixture images (synthetic/redacted only — no real IDs in the repo) |
 | Lint/format | ruff |
@@ -222,6 +222,7 @@ CLAUDE.md     Points to AGENTS.md
 - **Unique indexes are partial** (`WHERE deleted_at IS NULL`).
 - **Timezone: WIB (UTC+7, `Asia/Jakarta`).** Timestamps are stored as `timestamptz`; `date` columns are local calendar dates; month boundaries (R2, "this month") and ages are computed in `Asia/Jakarta`.
 - Addresses are **plain strings exactly as printed**; they are never parsed (irregular numbering is normal, many houses have no number).
+- **Database constraints beyond the above** (migrations, tested in `SchemaConstraintsTest`): `nik` and `family_card_number` must be exactly 16 digits (`char(16)` would silently pad); one open membership per person; `leave_reason` only with `left_on`, and `left_on >= joined_on`; a `kk` document requires a family card; a resident whose `legal_address` is `elsewhere` must have `lives_here`; `voided_at` and `voided_by` are set together; `household_units` latitude and longitude are both set or both null; `settings` holds only row `id = 1`. CHECK value lists are frozen in the migration; changing one needs a new migration.
 - Legend: items marked *(proposed)* were recommended but not yet explicitly confirmed; see §14.
 
 ### 6.2 Document facts
@@ -623,9 +624,9 @@ KTP/KK/KIA data is personal data under **UU PDP (UU No. 27/2022)**.
 
 ---
 
-## 12. Phases & task breakdown
+## 12. Milestones & task breakdown
 
-### P0 — Foundations
+### M0 — Foundations
 - [x] Monorepo scaffold, `AGENTS.md` (+ `CLAUDE.md` pointer), `.editorconfig`, `.gitignore`, `./dev` wrapper.
 - [x] Laravel app with Boost, Pest, Larastan, Pint, `composer check`; Sanctum, Filament panel (`/admin`), Scramble (`/docs/api`); hello-world `/api/v1/ping` and `/api/v1/health`.
 - [x] Flutter app scaffold (Riverpod + Dio) with a status screen calling `/api/v1/health`; `./dev check-mobile`. (Debug APK build not yet verified on this VPS — RAM-limited.)
@@ -634,13 +635,13 @@ KTP/KK/KIA data is personal data under **UU PDP (UU No. 27/2022)**.
 - [ ] Production compose (Caddy, backups, no bind mounts, prod Dockerfile for backend).
 - [ ] CI (if/when a git remote exists): run all three `check` commands.
 
-### P1 — Backend core + web panel
-Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and the document/mutation rules with tests → (3) users, roles, login → (4) REST API → (5) Filament → (6) reports and dashboard → (7) seeders. Each step ends with a passing `./dev check`.
-- [ ] Migrations & models for §6 (stage 1 done: PHP enums, sequence + `sync_row_stamp` trigger, `SyncSchema` helpers, `Syncable` model trait, timezone; remaining: tables, indexes, models) (UUIDv7, version, sync_revision trigger + sequence, soft deletes, partial unique indexes, `settings`, users table altered to username/role).
+### M1 — Backend core + web panel
+Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) schema, enums, models, NIK validator → (2) Actions and the document/mutation rules with tests → (3) users, roles, login → (4) REST API → (5) Filament → (6) reports and dashboard → (7) seeders. Each step ends with a passing `./dev check`.
+- [x] Migrations & models for §6 (stages M1S1–M1S2: enums, sequence + `sync_row_stamp` trigger, `SyncSchema`/`PgSchema` helpers, `Syncable` trait, all §6.2/§6.3 tables except `users`, partial unique indexes, CHECK constraints, models, relations, factories, constraint tests). The `users` migration is M1S3.
 - [ ] Actions: units; persons; family cards and memberships; residents; record/void mutations with status derivation; move family; merge persons.
 - [ ] **`ApplyDocument` Action** (§6.4): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. Pure backend logic, fully unit-tested.
 - [ ] Document checklist queries (KK/KTP/KIA missing, turning 17).
-- [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in P2/P3).
+- [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in M2/M3).
 - [ ] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, forced password change, sliding token expiry middleware, minimal user directory in the API.
 - [ ] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates a local-only superuser (replaces the placeholder `admin@satu-rt.test`).
 - [ ] Activity logging.
@@ -649,7 +650,7 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 - [ ] Reports R1–R5 (PDF + Excel), dashboard endpoint.
 - [ ] Seeders with realistic **fake** data (~80 units, ~300 persons/residents, a few partial KKs, residents not living here, children without KTP).
 
-### P2 — Mobile app (online)
+### M2 — Mobile app (online)
 - [ ] Generated Dart client from OpenAPI; regeneration script.
 - [ ] Login, PIN setup, fingerprint unlock, device revocation handling.
 - [ ] Navigation shell (4 tabs), accessibility-first theme.
@@ -657,23 +658,23 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 - [ ] Family cards & household units screens; document checklist.
 - [ ] Dashboard; reports download + share.
 
-### P3 — Scan: KTP
+### M3 — Scan: KTP
 - [ ] OCR service: KTP pipeline (including issue date) + normalisation + tests with synthetic fixtures.
 - [ ] `/scans` endpoint (in-memory proxy, size limits, timeout) and `/documents/apply`.
 - [ ] Mobile: capture, review form, NIK warnings, match and "old → new" conflict screen.
 - [ ] Measure RAM/latency on the VPS; adjust.
 
-### P4 — Offline mode
+### M4 — Offline mode
 - [ ] Encrypted drift replica; pull sync with revision cursor.
 - [ ] Outbox + push sync, `group_id` all-or-nothing groups, idempotency, conflict handling UI.
 - [ ] Offline scan queue ("Menunggu dipindai" → "Siap diperiksa").
 - [ ] Clear sync status indicators.
 
-### P5 — Scan: KK and KIA
+### M5 — Scan: KK and KIA
 - [ ] OCR service: KK header + member table reconstruction (multi-page); KIA once its fields are confirmed.
 - [ ] Mobile: multi-member review, missing-member prompts, partial KK for non-legal residents.
 
-### P6 — Finance (outline; to be specified in detail before starting)
+### M6 — Finance (outline; to be specified in detail before starting)
 - Entities: `dues_plans` (amount per household per period), `dues_charges` (per household_unit per month), `payments`, `events`, `donations`, `expenses`, `cash_book_entries`.
 - Features: mark dues paid, arrears list, event donation tracking, cash book, monthly finance report (PDF/share).
 - `treasurer` role becomes active.
@@ -705,11 +706,11 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 | # | Item | Owner | Status |
 |---|---|---|---|
 | 1 | Official monthly mutation report (R2) template from kelurahan/RW | Owner | Later |
-| 2 | VPS RAM sizing with OCR container under load | Owner | Measure in P3 |
-| 3 | Document scanner plugin selection (low-end Android performance) | Agent | Decide in P3 |
-| 4 | Re-check the issue-date position on a real **KIA** (KTP position confirmed by the owner; KIA fields in §7) | Owner | Before P5 |
-| 5 | Verify the **KTP-el** printed fields against a real card (listed from general knowledge) | Owner | Before P3 |
-| 7 | `settings.go_live_date` and RT identity values | Owner | Before P1 seeders |
+| 2 | VPS RAM sizing with OCR container under load | Owner | Measure in M3 |
+| 3 | Document scanner plugin selection (low-end Android performance) | Agent | Decide in M3 |
+| 4 | Re-check the issue-date position on a real **KIA** (KTP position confirmed by the owner; KIA fields in §7) | Owner | Before M5 |
+| 5 | Verify the **KTP-el** printed fields against a real card (listed from general knowledge) | Owner | Before M3 |
+| 7 | `settings.go_live_date` and RT identity values | Owner | Before M1 seeders |
 
 ### Decided in conversation
 - Layered model: document facts (`persons`, `family_cards`, `family_card_members`, `person_documents`) separate from RT facts (`residents`, `household_units`, `mutations`); programs later.
@@ -722,7 +723,7 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 - Accounts: roles `superuser` (first account, sets everything up), `head`, `secretary`, `treasurer`; username login; password reset by an authorised user or the server operator; sliding 90-day device tokens; minimal user directory synced to devices; users not linked to persons; two-factor login not in v1 (§3, §6.3, §11).
 
 ### Proposed defaults, not yet explicitly confirmed (marked *(proposed)* in §6)
-- Unit = one dwelling a household lives in (each kontrakan door or kos room is a unit); dues in P6 are per unit.
+- Unit = one dwelling a household lives in (each kontrakan door or kos room is a unit); dues in M6 are per unit.
 - `latitude`/`longitude` on household units.
 - Marital status: the 6 official values; education: merged D4/S1 and legacy `primary_incomplete`; blood type without Rh; occupation as free text.
 - Family relationship mirrors the official 10 values plus legacy `domestic_worker`.
@@ -731,4 +732,4 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 - Disability is not tracked (not printed on KK/KTP).
 - Occupation: Permendagri 6/2026 requires the official 108-job classification. Stored as printed for now; a mapping to the official list can be added for reports.
 - Duplicate NIK / KK number blocks the save; a merge Action resolves duplicates.
-- Retention: records of moved-out and deceased people and the audit log are kept indefinitely; revisit under UU PDP before P6.
+- Retention: records of moved-out and deceased people and the audit log are kept indefinitely; revisit under UU PDP before M6.

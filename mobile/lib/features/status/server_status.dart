@@ -19,7 +19,7 @@ class ServerStatus {
   }
 }
 
-// TODO(P2): replace with the client generated from the backend OpenAPI spec.
+// TODO(M2): replace with the client generated from the backend OpenAPI spec.
 final serverStatusProvider = FutureProvider.autoDispose<ServerStatus>((
   ref,
 ) async {

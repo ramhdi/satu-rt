@@ -32,7 +32,7 @@ async def read_image(request: Request) -> bytes:
 
 
 def _stub_result(document_type: Literal["ktp", "kk"], started: float) -> OcrResult:
-    # TODO(P3/P5): replace with the real PaddleOCR pipeline.
+    # TODO(M3/M5): replace with the real PaddleOCR pipeline.
     return OcrResult(
         document_type=document_type,
         fields={

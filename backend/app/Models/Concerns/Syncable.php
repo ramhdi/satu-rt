@@ -19,6 +19,14 @@ trait Syncable
     public function initializeSyncable(): void
     {
         $this->mergeCasts(['version' => 'integer', 'sync_revision' => 'integer']);
+
+        // Every other attribute is mass-assignable (validation lives in Actions); the sync
+        // columns belong to the database trigger and must never be set from input.
+        $this->guarded = array_values(array_unique([
+            ...array_filter($this->guarded, static fn (string $attribute): bool => $attribute !== '*'),
+            'version',
+            'sync_revision',
+        ]));
     }
 
     protected static function bootSyncable(): void

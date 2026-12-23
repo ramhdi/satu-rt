@@ -22,7 +22,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        // TODO(P1): restrict by role/is_active once the users table has them.
+        // TODO(M1): restrict by role/is_active once the users table has them.
         return true;
     }
 

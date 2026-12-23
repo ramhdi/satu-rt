@@ -1,6 +1,6 @@
 # Satu RT — Agent Guide
 
-Resident administration app for a single Indonesian RT (~300 residents). Read **`docs/SPEC.md`** first: it is the source of truth for scope, data model, sync design and phases. If a decision changes, update the spec in the same change.
+Resident administration app for a single Indonesian RT (~300 residents). Read **`docs/SPEC.md`** first: it is the source of truth for scope, data model, sync design and milestones. If a decision changes, update the spec in the same change.
 
 ## Layout
 
@@ -8,7 +8,7 @@ Resident administration app for a single Indonesian RT (~300 residents). Read **
 |---|---|---|
 | `backend/` | API + web admin panel (secondary client) | Laravel 13, Filament 5, Sanctum, Scramble, Pest, Larastan, Pint, PostgreSQL |
 | `mobile/` | Primary client (all features, offline-capable) | Flutter, Riverpod, Dio |
-| `ocr/` | Stateless KTP/KK OCR service (internal only) | FastAPI, Python 3.13, uv (PaddleOCR arrives in phase P3) |
+| `ocr/` | Stateless KTP/KK OCR service (internal only) | FastAPI, Python 3.13, uv (PaddleOCR arrives in milestone M3) |
 | `deploy/` | Docker Compose stack, env template, DB init | |
 | `docs/` | Spec and ADRs | |
 
@@ -46,7 +46,7 @@ All ports bind to `127.0.0.1` only. Ports 80/443/4321 are used by another projec
 ## Architecture rules (see spec §4)
 
 - All business rules live in Laravel **Action classes** (`app/Actions/…`). API controllers and Filament resources call Actions; never put business logic in controllers, Filament resources, or Flutter.
-- The API contract is generated (Scramble → OpenAPI). The Flutter client will be generated from it; don't hand-write DTOs that duplicate the contract once the generator is in place (P2).
+- The API contract is generated (Scramble → OpenAPI). The Flutter client will be generated from it; don't hand-write DTOs that duplicate the contract once the generator is in place (M2).
 - Syncable entities use UUIDv7 primary keys, `version`, `sync_revision`, soft deletes (spec §6, §8).
 - DB tables/columns/enums are **English**; UI strings are **Bahasa Indonesia** (glossary in spec §2).
 
@@ -65,7 +65,7 @@ All ports bind to `127.0.0.1` only. Ports 80/443/4321 are used by another projec
 
 ## Git workflow
 
-- Work on a branch (currently `p1-backend-core`) and commit per stage; never commit to `main` or merge into it. The user squash-merges and adds a version label (v0.1.0 = P0; one minor version per phase).
+- Work on a branch (currently `p1-backend-core`) and commit per stage; never commit to `main` or merge into it. The user squash-merges and adds a version label (v0.1.0 = M0; one minor version per milestone; stages are named M1S1, M1S2, …).
 - Each stage ends with `./dev check` green, spec checkboxes ticked and a one-line handoff note in the project-state memory.
 - Tests must never touch the dev database: `backend/tests/bootstrap.php` forces `satu_rt_test` and `tests/TestCase.php` refuses to run otherwise (the container's env otherwise wins over phpunit.xml). If you add a test base class, keep that guard.
 - Sync-aware migrations: use `SyncSchema::columns()` + `SyncSchema::attachTrigger()` and the `Syncable` model trait (spec §6.1); never set `version` / `sync_revision` in PHP.
