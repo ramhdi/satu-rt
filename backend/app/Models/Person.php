@@ -25,6 +25,17 @@ class Person extends Model
 
     protected $table = 'persons';
 
+    /**
+     * Columns that carry facts printed on KTP/KK/KIA, i.e. the ones `field_sources` tracks (spec §6.4).
+     *
+     * @var list<string>
+     */
+    public const DOCUMENT_FIELDS = [
+        'nik', 'full_name', 'birth_place', 'birth_date', 'sex', 'religion', 'belief_organization', 'blood_type',
+        'marital_status', 'marital_status_date', 'education', 'occupation', 'nationality', 'passport_number',
+        'kitap_number', 'birth_certificate_number', 'father_name', 'mother_name', 'id_card_address',
+    ];
+
     protected $guarded = [];
 
     /** Mirrors the column defaults, so a just-created model equals the row (and the audit log sees no phantom change). */

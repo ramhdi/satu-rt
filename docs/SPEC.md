@@ -225,7 +225,7 @@ CLAUDE.md     Points to AGENTS.md
 - **Unique indexes are partial** (`WHERE deleted_at IS NULL`).
 - **Timezone: WIB (UTC+7, `Asia/Jakarta`).** Timestamps are stored as `timestamptz`; `date` columns are local calendar dates; month boundaries (R2, "this month") and ages are computed in `Asia/Jakarta`.
 - Addresses are **plain strings exactly as printed**; they are never parsed (irregular numbering is normal, many houses have no number).
-- **Database constraints beyond the above** (migrations, tested in `SchemaConstraintsTest`): `nik` and `family_card_number` must be exactly 16 digits (`char(16)` would silently pad); one open membership per person; `leave_reason` only with `left_on`, and `left_on >= joined_on`; a `kk` document requires a family card; a resident whose `legal_address` is `elsewhere` must have `lives_here`; `voided_at` and `voided_by` are set together; `household_units` latitude and longitude are both set or both null; `settings` holds only row `id = 1`. CHECK value lists are frozen in the migration; changing one needs a new migration.
+- **Database constraints beyond the above** (migrations, tested in `SchemaConstraintsTest`): `nik` and `family_card_number` must be exactly 16 digits (`char(16)` would silently pad); one open membership per person; `leave_reason` only with `left_on`, and `left_on >= joined_on`; a `kk` document requires a family card; a card has one open head; a resident whose `legal_address` is `elsewhere` must have `lives_here`; `voided_at` and `voided_by` are set together; `household_units` latitude and longitude are both set or both null; `settings` holds only row `id = 1`. CHECK value lists are frozen in the migration; changing one needs a new migration.
 - Legend: items marked *(proposed)* were recommended but not yet explicitly confirmed; see §14.
 
 ### 6.2 Document facts
@@ -287,7 +287,7 @@ A person's membership of a KK. The **role belongs here**, not on the person: the
 | joined_on / left_on | date nullable | `left_on` null = current member |
 | leave_reason | `death\|marriage\|divorce\|moved\|split\|correction\|other` nullable | |
 
-Constraints: a person has at most one open membership (`left_on IS NULL`). Life events that change a KK (birth joins; death, marriage, divorce, moving leave) are recorded here; a marriage typically ends one membership and starts another on a new card, in the same RT or elsewhere.
+Constraints: a person has at most one open membership (`left_on IS NULL`) and a card has at most one open `head` membership (both enforced by partial unique indexes and by the Actions, with messages naming the other card or the current head). `family_cards.head_person_id` follows the current head member and becomes null when the head's membership ends; `head_name` stays as printed. Ending a membership (`EndFamilyCardMembership`) does **not** record the matching population mutation (a death, a move-out); that is a separate, deliberate entry, which the KK scan flow prompts for. `MoveMemberToCard` ends one membership and starts another on a new card on the same date (marriage, split). Life events that change a KK (birth joins; death, marriage, divorce, moving leave) are recorded here; a marriage typically ends one membership and starts another on a new card, in the same RT or elsewhere.
 
 #### `person_documents` — syncable, append-only
 One row each time a KTP, KK or KIA is received and applied. **No image and no copy of the data**.
@@ -302,7 +302,12 @@ One row each time a KTP, KK or KIA is received and applied. **No image and no co
 | received_on | date | when the RT received it |
 | recorded_by | FK → users | |
 
-Used for the **document checklist** (derived, not stored): `kk` missing for a legal resident; `ktp` missing at age ≥ 17; `kia` missing under 17; turning 17 within 90 days.
+Used for the **document checklist** (derived, not stored; `App\Support\Documents\DocumentChecklist`), over **active** residents only:
+- `kk_missing`: legal resident (`legal_address = in_rt`) with no `kk` recorded. Non-legal residents are not required to have one.
+- `ktp_missing`: aged 17 or over, WNI, no `ktp` recorded. A person turns 17 on their 17th birthday.
+- `kia_missing`: under 17, no `kia` recorded.
+- `turning_17`: under 17 and turning 17 within the next 90 days.
+People without a `birth_date` cannot be classified by age and are left out of the KTP/KIA lists. Soft-deleted document records do not count.
 
 ### 6.3 RT facts
 
@@ -424,7 +429,13 @@ NIK = 16 digits: `PPKKCC DDMMYY SSSS`
 
 Validation produces **warnings, not hard errors** (real-world data has inconsistencies): mismatch with `birth_date`, mismatch with `sex`, invalid date. Implemented once in the backend (`App\Support\Nik`) and mirrored in Dart for offline/scan forms; both share a test-vector fixture file (`/docs/fixtures/nik_vectors.json`).
 
-A **duplicate NIK or KK number blocks the save** and shows the existing record so the user can correct or merge *(proposed)*. A "merge two persons" admin Action covers NIK corrections and duplicates.
+A **duplicate NIK or KK number blocks the save** and shows the existing record so the user can correct or merge *(proposed)*; the API answers 422 and names the existing record (`DuplicateRecordException`). A malformed NIK / KK number (not exactly 16 digits) also blocks. Inconsistencies (birth date or sex vs NIK, `0000` serial, impossible date) and **possible duplicates** (same name and birth date, when one of the two lacks a NIK) are warnings returned with the saved record. A house with the same address and label only warns too.
+
+**Manual edits and `field_sources`**: a hand-entered or hand-corrected field is recorded as `{doc: "manual", issued_on: null}`, so the next scan that disagrees makes the user choose (§6.4, a missing date gives no default).
+
+**Merge two persons** (`MergePersons`, head and superuser): the kept person's values win, gaps are filled from the duplicate, and named fields (a corrected NIK, say) are taken from the duplicate with their `field_sources`. Residents, memberships, documents and card heads move to the kept person; the duplicate is tombstoned (which frees its NIK). Refused with a message when both are residents (delete the wrong resident first) or both are current members of different cards (end one membership first). An audit event `persons_merged` lists what moved.
+
+**Deleting by mistake**: persons (not while resident, on a card or documented), family cards (with their memberships, not once a KK document refers to them), houses (not while occupied), and residents (`DeleteResident`, with a reason; their mutations are tombstoned and stop counting in reports) are tombstoned, never purged.
 
 ---
 
@@ -650,9 +661,9 @@ KTP/KK/KIA data is personal data under **UU PDP (UU No. 27/2022)**.
 Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) schema, enums, models, NIK validator → (2) Actions and the document/mutation rules with tests → (3) users, roles, login → (4) REST API → (5) Filament → (6) reports and dashboard → (7) seeders. Each step ends with a passing `./dev check`.
 - [x] Migrations & models for §6 (stages M1S1–M1S2: enums, sequence + `sync_row_stamp` trigger, `SyncSchema`/`PgSchema` helpers, `Syncable` trait, all §6.2/§6.3 tables except `users`, partial unique indexes, CHECK constraints, models, relations, factories, constraint tests). The `users` migration is M1S3.
 - [x] Mutation rules (M1S5): ledger state machine, `RegisterResident`, `RecordMutation`, `VoidMutation`, `MoveFamily`, status/unit projection, go-live rule.
-- [ ] Actions: units; persons; family cards and memberships; resident updates (status and unit are never edited directly); merge persons.
+- [x] Records Actions (M1S6): units, persons (duplicate blocking, NIK warnings, manual sources), family cards, memberships (one open per person, one head per card, end, move to another card), resident updates, deletes, merge persons.
 - [ ] **`ApplyDocument` Action** (§6.4): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. Pure backend logic, fully unit-tested.
-- [ ] Document checklist queries (KK/KTP/KIA missing, turning 17).
+- [x] Document checklist queries (KK/KTP/KIA missing, turning 17) (M1S6).
 - [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in M2/M3).
 - [x] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, account Actions (M1S3).
 - [x] API auth (M1S4): login by username (rate limited, same answer for every failure), device tokens with sliding 90-day expiry, logout, me, change password, forced-change enforcement, device list/revoke, user directory, user management endpoints, stable error `code`s.
