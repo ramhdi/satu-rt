@@ -27,10 +27,13 @@ class UserPolicy
         return $user->is($target) || $this->manages($user, $target);
     }
 
-    /** Creating an account of the given role. */
-    public function create(User $user, UserRole $role): bool
+    /**
+     * Creating an account of the given role. Without a role (a "may this person open the create form"
+     * check, as the web panel asks) any administrative role may; the role is checked when saving.
+     */
+    public function create(User $user, ?UserRole $role = null): bool
     {
-        return $this->mayAssign($user, $role);
+        return $role === null ? $user->role->isAdministrative() : $this->mayAssign($user, $role);
     }
 
     /** Edit profile fields, deactivate/reactivate, reset the password. */

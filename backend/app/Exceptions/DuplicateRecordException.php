@@ -3,6 +3,7 @@
 namespace App\Exceptions;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -23,5 +24,16 @@ final class DuplicateRecordException extends ValidationException
         $exception->existingId = (string) $existing->getKey();
 
         return $exception;
+    }
+
+    /** Standard 422 plus `existing`, so the app can show (or merge into) the record that owns the number. */
+    public function render(): JsonResponse
+    {
+        return response()->json([
+            'message' => $this->getMessage(),
+            'errors' => $this->errors(),
+            'code' => 'duplicate_record',
+            'existing' => ['type' => $this->existingType, 'id' => $this->existingId],
+        ], 422);
     }
 }

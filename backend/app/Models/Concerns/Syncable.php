@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * Behaviour shared by every synced model (spec §6.1): UUIDv7 primary key, soft deletes
  * (tombstones) and the `version` / `sync_revision` columns that the database trigger
  * maintains (see SyncSchema).
+ *
+ * @property int $version set by the database trigger, never in PHP
+ * @property int $sync_revision
  */
 trait Syncable
 {

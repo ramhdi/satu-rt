@@ -38,7 +38,7 @@ A Laravel Boost MCP server is configured in `.mcp.json` (docs search, schema, ro
 
 - Backend API: http://localhost:8080/api/v1/ping · `/api/v1/health` (checks DB + OCR)
 - API docs (OpenAPI): http://localhost:8080/docs/api · `/docs/api.json`
-- Admin panel: http://localhost:8080/admin — dev login `admin@satu-rt.test` / `password` (local env only, from the seeder; the API logs in by username: `admin`, `ketua`, `sekretaris`, `bendahara`, all with `password`)
+- Admin panel: http://localhost:8080/admin — signs in by username like the API: `admin`, `ketua`, `sekretaris`, `bendahara`, all with `password` (local env only, from the seeder)
 - OCR service: http://localhost:8001/health · `/docs`
 
 All ports bind to `127.0.0.1` only. Ports 80/443/4321 are used by another project on this VPS — do not bind them.
@@ -75,4 +75,5 @@ All ports bind to `127.0.0.1` only. Ports 80/443/4321 are used by another projec
 - Random data in tests must be pinned where an assertion depends on it (factories pick a random sex, for example). Run the suite a few times after adding tests that use factories.
 - Save Actions (`SavePerson`, `SaveFamilyCard`, `SaveHouseholdUnit`) return a `SaveResult` (model + `Warning`s that did not block); a duplicate NIK / KK number throws `DuplicateRecordException` (a 422 that also carries the existing record's type and id). Create and update share one Action: pass the existing model to update; only keys present are validated and applied.
 - Document scans (spec §6.4): `ReviewDocument` plans, `ApplyDocument` commits; both go through `PlanDocument`, which never writes. Values come in as reviewed fields only: never put an image or OCR text in an Action input, a log or an audit property. `field_sources` is written by `SavePerson` (`manual` without a date when typed by hand; the document's type and issue date when applied). `validated()` drops unlisted nested keys: `DocumentPayload` restores `card.fields` by hand.
-
+- API controllers (`app/Http/Controllers/Api/V1`) authorise with `Gate::authorize`, call one Action, and return a Resource (`saved()` in the `Concerns` trait adds the warnings). Filament pages/actions do the same through `App\Filament\Support\Domain::run()`, which turns a domain `ValidationException` into a notification and halts. Never use `->numeric()` on a NIK or KK number field (it becomes a float and loses digits). Filament list slugs are set explicitly on every resource (`Person` would otherwise be `people`).
+- Tests that call the API with a token define their own helper (`recAs()` in `ApiRecordsTest`); `apiToken()`/`api()` live in `ApiAuthTest` and only exist when that file is loaded.

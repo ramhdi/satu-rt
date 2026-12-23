@@ -597,7 +597,7 @@ All other screens remain readable offline from the local replica.
 
 All endpoints except `ping`, `health` and login require a Sanctum bearer token of an **active** user. JSON, snake_case. Full contract = generated OpenAPI (`/docs/api.json`).
 
-Errors: validation = Laravel's standard `{message, errors}` (422). Other failures carry a stable machine `code`: `unauthenticated` (401: missing, revoked or expired token, or deactivated user; **the app wipes the device on this**), `forbidden` (403), `password_change_required` (403: temporary password still in force; only `/auth/me`, `/auth/change-password` and `/auth/logout` work), `too_many_requests` (429, with `Retry-After`). Messages are Bahasa Indonesia; field-rule messages from Laravel are still English until validation messages are localised (M2).
+Errors: validation = Laravel's standard `{message, errors}` (422). Other failures carry a stable machine `code`: `unauthenticated` (401: missing, revoked or expired token, or deactivated user; **the app wipes the device on this**), `forbidden` (403), `password_change_required` (403: temporary password still in force; only `/auth/me`, `/auth/change-password` and `/auth/logout` work), `too_many_requests` (429, with `Retry-After`), `duplicate_record` (422, a NIK / KK number that belongs to another record: the body adds `existing: {type, id}`; see §6.5). A save that succeeds returns `{data, warnings: [{code, message, context}]}`. Messages are Bahasa Indonesia; field-rule messages from Laravel are still English until validation messages are localised (M2).
 
 ```
 POST   /auth/login                  username, password, device_name → token, user
@@ -614,15 +614,21 @@ POST   /users/{id}/reset-password                        returns a temporary pas
 POST   /users/{id}/transfer-head                         (head, superuser) deactivate_old=true optional
 GET    /settings    PATCH /settings                      (PATCH: head)
 
-GET    /household-units  POST  GET/{id}  PATCH/{id}  DELETE/{id}
-GET    /persons          POST  GET/{id}  PATCH/{id}     ?search=&nik=
-POST   /persons/{id}/merge                               (head) merge a duplicate into this person
-GET    /family-cards     POST  GET/{id}  PATCH/{id}     ?number=
-GET    /family-cards/{id}/members   POST   PATCH /family-card-members/{id}
-GET    /residents        POST  GET/{id}  PATCH/{id}     ?search=&status=&legal_address=&living_arrangement=&age_min=&age_max=&...
-GET    /mutations        POST  GET/{id}
-POST   /mutations/{id}/void                              reason
-POST   /family-cards/{id}/move                          move a whole family (one mutation per member)
+GET    /household-units  POST  GET/{id}  PATCH/{id}  DELETE/{id}   ?search=&vacant=1 (DELETE: tombstone a mistake; refused while occupied)
+GET    /persons          POST  GET/{id}  PATCH/{id}  DELETE/{id}   ?search=&nik= (DELETE: refused while resident, on a KK or documented)
+POST   /persons/{id}/merge                               (head) duplicate_id, take[]: merge a duplicate into this person
+GET    /family-cards     POST  GET/{id}  PATCH/{id}  DELETE/{id}   ?number=&search=
+GET    /family-cards/{id}/members   POST (add a member)    ?history=1
+PATCH  /family-card-members/{id}                         relationship, sequence, joined_on
+POST   /family-card-members/{id}/end                     left_on, leave_reason (does not record a mutation)
+POST   /family-card-members/{id}/move                    family_card_id, date, reason: end here, start on another card
+GET    /residents        POST  GET/{id}  PATCH/{id}  DELETE/{id}   ?search=&status=&legal_address=&living_arrangement=&lives_here=&household_unit_id=&age_min=&age_max=
+                         POST body: person_id, resident{}, mutation{} (first event); DELETE body: reason
+GET    /mutations        POST  GET/{id}                    ?resident_id=&type=&from=&to=&voided=1
+POST   /mutations/{id}/void                              (head) reason
+POST   /family-cards/{id}/move                          move a whole family (one mutation per member); resident_ids[] optional
+
+GET    /document-checklist          counts per key; ?key=kk_missing|ktp_missing|kia_missing|turning_17 lists the residents
 
 GET    /sync/pull?since=
 POST   /sync/push
@@ -679,10 +685,10 @@ Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) sche
 - [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in M2/M3).
 - [x] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, account Actions (M1S3).
 - [x] API auth (M1S4): login by username (rate limited, same answer for every failure), device tokens with sliding 90-day expiry, logout, me, change password, forced-change enforcement, device list/revoke, user directory, user management endpoints, stable error `code`s.
-- [x] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates one local-only account per role (`admin`, `ketua`, `sekretaris`, `bendahara`, password `password`); the superuser keeps the email `admin@satu-rt.test` because the Filament login is still email-based until M1S8.
+- [x] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates one local-only account per role (`admin`, `ketua`, `sekretaris`, `bendahara`, password `password`); the superuser still has the email `admin@satu-rt.test`, but both the panel and the API sign in by username (`admin`).
 - [x] Activity logging (M1S5): automatic model audit, explicit account events, device stamping.
-- [ ] REST API (§10) + Scramble OpenAPI.
-- [ ] Filament panel: resources for all entities, dashboard widgets, user management; admin login by username.
+- [x] REST API (§10, M1S8) with Scramble OpenAPI at `/docs/api.json` (36 paths; local only unless the `viewApiDocs` gate allows). Reports and dashboard endpoints are M1S9, scans M3, sync M4.
+- [x] Filament panel (M1S8): username login, forced password change, resources for houses, persons (with merge), family cards (members manager), residents (register, record mutation, delete), mutations (void), users, audit log, RT settings, overview widget. Every write goes through the Actions; domain errors show as notifications. The dashboard widget is a first cut; M1S9 replaces its queries with the shared dashboard service.
 - [ ] Reports R1–R5 (PDF + Excel), dashboard endpoint.
 - [ ] Seeders with realistic **fake** data (~80 units, ~300 persons/residents, a few partial KKs, residents not living here, children without KTP).
 
