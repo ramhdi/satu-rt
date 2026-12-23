@@ -438,8 +438,8 @@ A **duplicate NIK or KK number blocks the save** and shows the existing record s
 - **KK header:** KK number, head of family name, address, RT/RW, postal code, village, district, city, province, issue date.
 - **KK members, table 1:** name, NIK, sex, birth place, birth date, religion, education, occupation, blood type.
 - **KK members, table 2:** marital status, marriage/divorce date, family relationship, nationality, passport no., KITAP no., father name, mother name. Up to 10 rows per page; larger families continue on a second page.
-- **KTP** *(from general knowledge; verify against a real card)*: province, city, NIK, name, birth place/date, sex, blood type, address, RT/RW, village, district, religion, marital status, occupation, nationality, validity, place/date of issue. It does not print the KK number, education or parents.
-- **KIA** *(source: Disdukcapil Rembang; the issue-date position is still unverified)*: name, birth place/date, sex, **KK number**, **head of family's name**, birth certificate number, religion, nationality, address, validity (until age 17). No marital status, occupation or chip. Two variants: under 5 without photo, 5–17 with photo; pink, red or blue background by birth year. Because it prints the KK number and head's name, scanning a KIA whose KK has not been scanned creates a **partial** `family_cards` header (number, head name, address) and links the child with a null role.
+- **KTP** *(from general knowledge; verify against a real card)*: province, city, NIK, name, birth place/date, sex, blood type, address, RT/RW, village, district, religion, marital status, occupation, nationality, validity, place/date of issue. **The issue date is at the bottom right, above the holder's signature** (confirmed by the owner). It does not print the KK number, education or parents.
+- **KIA** *(source: Disdukcapil Rembang; the owner says the issue date is also bottom right above the signature, to be re-checked on a real KIA)*: name, birth place/date, sex, **KK number**, **head of family's name**, birth certificate number, religion, nationality, address, validity (until age 17). No marital status, occupation or chip. Two variants: under 5 without photo, 5–17 with photo; pink, red or blue background by birth year. Two sides: a cover with the national map and a data side (province/city header, photo, signature); only the data side is scanned. Because it prints the KK number and head's name, scanning a KIA whose KK has not been scanned creates a **partial** `family_cards` header (number, head name, address) and links the child with a null role.
 
 ### Implementation approach
 - Pipeline: decode → orientation/deskew → PaddleOCR text detection + recognition → **rule-based field extraction** using label anchors (e.g. "NIK", "Nama", "Tempat/Tgl Lahir") and regexes → normalisation → confidence aggregation.
@@ -677,7 +677,7 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 | 1 | Official monthly mutation report (R2) template from kelurahan/RW | Owner | Later |
 | 2 | VPS RAM sizing with OCR container under load | Owner | Measure in P3 |
 | 3 | Document scanner plugin selection (low-end Android performance) | Agent | Decide in P3 |
-| 4 | Position of the issue date on the **KIA** and **KTP** (KIA printed fields are now confirmed, see §7) | Owner | Before P3/P5 |
+| 4 | Re-check the issue-date position on a real **KIA** (KTP position confirmed by the owner; KIA fields in §7) | Owner | Before P5 |
 | 5 | Verify the **KTP-el** printed fields against a real card (listed from general knowledge) | Owner | Before P3 |
 | 7 | `settings.go_live_date` and RT identity values | Owner | Before P1 seeders |
 
