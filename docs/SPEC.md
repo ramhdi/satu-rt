@@ -569,19 +569,23 @@ All other screens remain readable offline from the local replica.
 
 ## 10. API outline (`/api/v1`)
 
-All endpoints except login require a Sanctum bearer token. JSON, snake_case. Errors use Laravel's standard validation format. Full contract = generated OpenAPI.
+All endpoints except `ping`, `health` and login require a Sanctum bearer token of an **active** user. JSON, snake_case. Full contract = generated OpenAPI (`/docs/api.json`).
+
+Errors: validation = Laravel's standard `{message, errors}` (422). Other failures carry a stable machine `code`: `unauthenticated` (401: missing, revoked or expired token, or deactivated user; **the app wipes the device on this**), `forbidden` (403), `password_change_required` (403: temporary password still in force; only `/auth/me`, `/auth/change-password` and `/auth/logout` work), `too_many_requests` (429, with `Retry-After`). Messages are Bahasa Indonesia; field-rule messages from Laravel are still English until validation messages are localised (M2).
 
 ```
 POST   /auth/login                  username, password, device_name → token, user
 POST   /auth/logout                 revoke current device token
 GET    /auth/me
-GET    /devices                     (head, superuser) list device tokens
-DELETE /devices/{id}                (head, superuser) revoke
+POST   /auth/change-password        current_password, password; this device stays logged in, the others are revoked
+GET    /devices                     (head, superuser) device tokens of the accounts the caller manages; ?user_id=
+DELETE /devices/{id}                (head, superuser) revoke; the device gets 401 and wipes itself
+GET    /user-directory              every role: [{id, name}] of all users incl. inactive (also in sync pull)
 
-GET    /users  POST /users  PATCH /users/{id}           (head: secretary/treasurer only; superuser: all)
-POST   /users/{id}/reset-password                        sets a temporary password, forces change at next login
-POST   /auth/change-password                             current + new password
-POST   /users/{id}/transfer-head                         (head, superuser)
+GET    /users  POST /users  PATCH /users/{id}           (head: secretary/treasurer only; superuser: all) ?role=&is_active=&search=
+POST   /users/{id}/deactivate  /reactivate               deactivation logs the user out everywhere
+POST   /users/{id}/reset-password                        returns a temporary password once; forces change at next login
+POST   /users/{id}/transfer-head                         (head, superuser) deactivate_old=true optional
 GET    /settings    PATCH /settings                      (PATCH: head)
 
 GET    /household-units  POST  GET/{id}  PATCH/{id}  DELETE/{id}
@@ -613,7 +617,7 @@ NIK and KK number are search filters (`?nik=`, `?number=`), never part of a reso
 KTP/KK/KIA data is personal data under **UU PDP (UU No. 27/2022)**.
 
 - HTTPS only (Caddy). HSTS.
-- Login rate limiting (5 attempts / minute / username+IP) and temporary lockout.
+- Login rate limiting: 5 attempts per minute per username+IP (the lockout is the rest of that minute) and 40 per hour per IP. Login failures are identical for unknown, deactivated and wrong-password cases, with equalised timing.
 - Passwords hashed (Laravel default). Minimum 8 characters.
 - Device-scoped tokens, revocable; sliding expiry after 90 days of inactivity. Deactivating a user revokes all their tokens.
 - No email-based password reset; resets are done by an authorised user or the server operator (§3). Two-factor login is **not** in v1; revisit before production.
@@ -646,7 +650,7 @@ Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) sche
 - [ ] Document checklist queries (KK/KTP/KIA missing, turning 17).
 - [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in M2/M3).
 - [x] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, account Actions (M1S3).
-- [ ] Forced password change enforcement, sliding token expiry middleware, minimal user directory in the API (M1S4).
+- [x] API auth (M1S4): login by username (rate limited, same answer for every failure), device tokens with sliding 90-day expiry, logout, me, change password, forced-change enforcement, device list/revoke, user directory, user management endpoints, stable error `code`s.
 - [x] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates one local-only account per role (`admin`, `ketua`, `sekretaris`, `bendahara`, password `password`); the superuser keeps the email `admin@satu-rt.test` because the Filament login is still email-based until M1S8.
 - [ ] Activity logging.
 - [ ] REST API (§10) + Scramble OpenAPI.
