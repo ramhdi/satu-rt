@@ -14,4 +14,13 @@ enum ResidentStatus: string
     case Active = 'active';
     case MovedOut = 'moved_out';
     case Deceased = 'deceased';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Active => 'warga aktif',
+            self::MovedOut => 'sudah pindah keluar',
+            self::Deceased => 'sudah meninggal',
+        };
+    }
 }

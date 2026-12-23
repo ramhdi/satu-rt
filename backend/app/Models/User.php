@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Models\Concerns\LogsChanges;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -23,7 +24,16 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, LogsChanges, Notifiable;
+
+    /** Mirrors the column defaults, so a just-created model equals its row. */
+    protected $attributes = ['must_change_password' => false, 'is_active' => true];
+
+    /** @return list<string> logins and verification are audited as explicit events instead */
+    protected function notAudited(): array
+    {
+        return ['last_login_at', 'email_verified_at'];
+    }
 
     /** The admin panel admits active users only; what they may do inside is up to the policies. */
     public function canAccessPanel(Panel $panel): bool

@@ -3,6 +3,7 @@
 namespace App\Actions\Users;
 
 use App\Models\User;
+use App\Support\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -23,6 +24,9 @@ final class ResetPassword
         DB::transaction(function () use ($user, $temporary): void {
             $user->forceFill(['password' => $temporary, 'must_change_password' => true])->save();
             UserInvariants::revokeAccess($user);
+
+            // The temporary password itself is never logged.
+            Audit::record('password_reset', 'password reset to a temporary one', $user);
         });
 
         return $temporary;

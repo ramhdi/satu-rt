@@ -4,6 +4,7 @@ namespace App\Actions\Users;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Support\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -39,6 +40,11 @@ final class TransferHead
             }
 
             $new->forceFill(['role' => UserRole::Head])->save();
+
+            Audit::record('head_transferred', 'head role transferred', $new, [
+                'previous_head_id' => $old?->getKey(),
+                'previous_head_deactivated' => $old !== null && $deactivateOld,
+            ]);
 
             return $new;
         });

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 trait Syncable
 {
     use HasUuids;
+    use LogsChanges; // every synced record is audited (spec §6.3)
     use SoftDeletes;
 
     public function initializeSyncable(): void

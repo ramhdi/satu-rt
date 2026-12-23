@@ -19,6 +19,9 @@ class FamilyCard extends Model
 
     protected $guarded = [];
 
+    /** Mirrors the column defaults (see Person). */
+    protected $attributes = ['is_partial' => false];
+
     /** @return array<string, string> */
     protected function casts(): array
     {

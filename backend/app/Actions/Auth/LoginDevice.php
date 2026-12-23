@@ -3,6 +3,7 @@
 namespace App\Actions\Auth;
 
 use App\Models\User;
+use App\Support\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -33,11 +34,19 @@ final class LoginDevice
         return DB::transaction(function () use ($user, $deviceName): NewAccessToken {
             $user->forceFill(['last_login_at' => now()])->save();
 
-            return $user->createToken(
+            $token = $user->createToken(
                 $deviceName,
                 ['*'],
                 now()->addDays((int) config('satu-rt.token_ttl_days')),
             );
+
+            Audit::record('login', 'user logged in', $user, [
+                'via' => 'device',
+                'device_name' => $deviceName,
+                'device_token_id' => $token->accessToken->getKey(),
+            ], causer: $user);
+
+            return $token;
         });
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\DeviceResource;
 use App\Models\User;
+use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -54,6 +55,7 @@ class DeviceController extends Controller
         abort_unless($owner instanceof User, 404);
         Gate::authorize('manageDevices', $owner);
 
+        Audit::record('device_revoked', 'device revoked', $owner, ['device_name' => $token->name]);
         $token->delete();
 
         return response()->noContent();

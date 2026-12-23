@@ -26,6 +26,9 @@ class Resident extends Model
 
     protected $guarded = [];
 
+    /** Mirrors the column defaults (see Person). */
+    protected $attributes = ['status' => 'active', 'lives_here' => true];
+
     /** @return array<string, string> */
     protected function casts(): array
     {

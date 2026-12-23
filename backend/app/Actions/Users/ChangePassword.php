@@ -3,6 +3,7 @@
 namespace App\Actions\Users;
 
 use App\Models\User;
+use App\Support\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -28,9 +29,11 @@ final class ChangePassword
 
         DB::transaction(function () use ($user, $new, $keepTokenId): void {
             $user->forceFill(['password' => $new, 'must_change_password' => false])->save();
-            $user->tokens()
+            $revoked = $user->tokens()
                 ->when($keepTokenId !== null, fn ($query) => $query->where('id', '!=', $keepTokenId))
                 ->delete();
+
+            Audit::record('password_changed', 'user changed own password', $user, ['other_devices_revoked' => $revoked], causer: $user);
         });
     }
 }

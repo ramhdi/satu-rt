@@ -7,6 +7,7 @@ use App\Actions\Users\ChangePassword;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -59,6 +60,7 @@ class AuthController extends Controller
         $token = $request->user()?->currentAccessToken();
 
         if ($token instanceof PersonalAccessToken) {
+            Audit::record('logout', 'user logged out', $request->user(), ['device_name' => $token->name]);
             $token->delete();
         }
 

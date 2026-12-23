@@ -361,9 +361,13 @@ Rules (enforced in Actions):
 | `move_out` | `active` → `moved_out`, clears unit |
 | `death` | `deceased` |
 
-- Voiding a mutation recomputes `status` and unit from the remaining non-voided mutations.
-- Creating a resident always creates its first mutation (`initial` / `birth` / `move_in`).
-- Moving a whole family = one mutation per member, created together by a "move family" Action.
+- **The ledger is the source of truth.** `status` and `household_unit_id` are a projection of the resident's non-voided mutations, replayed in order (date, then arrival at the server). Allowed transitions: nothing → `initial`/`birth`/`move_in` → active; active → `move_within` (stays active, new unit) / `move_out` (→ moved out) / `death` (→ deceased); moved out → `move_in`; deceased → nothing. Moving out or dying clears the unit.
+- Every new mutation, including a **backdated** one, and every void is validated by replaying the whole history: anything that would make a later mutation impossible is refused with a message (`App\Support\Ledger\MutationLedger`). `from_household_unit_id` is derived (the unit just before the event), not sent by clients.
+- **Go-live rule**: `settings.go_live_date` must be set. Events up to go-live are the opening population (`initial`, dated ≤ go-live); every other type must be dated after it. No future dates.
+- A house is required for `initial`/`birth`/`move_in`/`move_within` unless the resident has `lives_here = false`.
+- Voiding needs a reason, is refused when later mutations depend on the voided one, and is refused for a resident's only mutation (delete the resident instead).
+- Creating a resident always creates its first mutation (`initial` / `birth` / `move_in`) in one transaction (`RegisterResident`); a resident who returns gets a `move_in` on the existing row.
+- Moving a whole family = one mutation per member who is a resident, created together, all or nothing (`MoveFamily`): `move_within`, `move_out`, or `move_in` for returners; members who are not residents or not in the right state are skipped and reported; a subset can be named.
 - KK changes are **not** mutations; they are `family_card_members` history (6.2).
 
 #### `settings` — singleton
@@ -390,7 +394,7 @@ RT identity for report headers and legal-address matching: `rt_number`, `rw_numb
 - Devices receive a minimal read-only directory (`id`, `name`) in sync pull so offline screens can show "recorded by"; never passwords, roles or usernames.
 
 #### `activity_log`
-Provided by `spatie/laravel-activitylog`. Logs every create/update/delete/void on syncable entities, plus user management, logins, document applications and report exports. Stores `causer` (user), device token id, before/after attributes.
+Provided by `spatie/laravel-activitylog` (v5), `subject_id` is a string because subjects mix UUIDs and bigint user ids. Model changes are logged automatically (`LogsChanges` trait on every synced model and on `User`): create / update / delete / restore, with before and after values of the attributes that really changed; `version`, `sync_revision`, `updated_at`, passwords and tokens are never logged. Explicit events (`App\Support\Audit`): `login`, `logout`, `password_changed`, `password_reset`, `device_revoked`, `head_transferred`; document applications and report exports are added with their features. Every row carries `via` (`device`, `web` or `console`) and, for device requests, `device_token_id` and `device_name`. Never put secrets, scan images or OCR text in properties. Retained indefinitely.
 
 ### 6.4 Applying a document (conflict rule)
 
@@ -555,7 +559,7 @@ All other screens remain readable offline from the local replica.
 | ID | Report | Content |
 |---|---|---|
 | R1 | Rekap penduduk | Totals by sex × age band, religion, marital status, education, legal address, living arrangement |
-| R2 | Laporan mutasi bulanan | For a month: opening population (including `initial` entries), births, deaths, moved in, moved out (by sex), ending population. Invariant: start + births + in − deaths − out = end. Counts `active` residents; `lives_here` does not change totals; legal and non-legal residents are reported in separate columns. Layout pending the official template. |
+| R2 | Laporan mutasi bulanan | For a month: opening population (including `initial` entries), births, deaths, moved in, moved out (by sex), ending population. Invariant: start + births + in − deaths − out = end. Counts `active` residents; `lives_here` does not change totals; legal and non-legal residents are reported in separate columns. Layout pending the official template. Data: `App\Support\Reports\PopulationMovement` (computed from the ledger; `initial` entries are counted in the opening line, never as movements). |
 | R3 | Daftar KK | Each family card with its current members and roles |
 | R4 | Daftar warga per rumah | Each household unit (label/address) with occupants |
 | R5 | Filtered lists | Voters (17+ or married), under-5, elderly (60+), not living here, documents to chase, and arbitrary filters from the resident list |
@@ -645,14 +649,15 @@ KTP/KK/KIA data is personal data under **UU PDP (UU No. 27/2022)**.
 ### M1 — Backend core + web panel
 Suggested order, executed as stages M1S1…M1S9 (milestone 1, stage n): (1) schema, enums, models, NIK validator → (2) Actions and the document/mutation rules with tests → (3) users, roles, login → (4) REST API → (5) Filament → (6) reports and dashboard → (7) seeders. Each step ends with a passing `./dev check`.
 - [x] Migrations & models for §6 (stages M1S1–M1S2: enums, sequence + `sync_row_stamp` trigger, `SyncSchema`/`PgSchema` helpers, `Syncable` trait, all §6.2/§6.3 tables except `users`, partial unique indexes, CHECK constraints, models, relations, factories, constraint tests). The `users` migration is M1S3.
-- [ ] Actions: units; persons; family cards and memberships; residents; record/void mutations with status derivation; move family; merge persons.
+- [x] Mutation rules (M1S5): ledger state machine, `RegisterResident`, `RecordMutation`, `VoidMutation`, `MoveFamily`, status/unit projection, go-live rule.
+- [ ] Actions: units; persons; family cards and memberships; resident updates (status and unit are never edited directly); merge persons.
 - [ ] **`ApplyDocument` Action** (§6.4): per-field source dates, default choice, KK member diff and missing-member prompts, `person_documents`. Pure backend logic, fully unit-tested.
 - [ ] Document checklist queries (KK/KTP/KIA missing, turning 17).
 - [x] NIK validator + shared test vectors (`App\Support\Nik`, `docs/fixtures/nik_vectors.json`; the Dart mirror comes in M2/M3).
 - [x] Users migration (username, role incl. `superuser`, `must_change_password`; email optional; drop email reset table), policies from the §3 matrix, account Actions (M1S3).
 - [x] API auth (M1S4): login by username (rate limited, same answer for every failure), device tokens with sliding 90-day expiry, logout, me, change password, forced-change enforcement, device list/revoke, user directory, user management endpoints, stable error `code`s.
 - [x] Commands: `satu-rt:create-superuser`, `satu-rt:transfer-head`, `satu-rt:reset-password`. Dev seeder creates one local-only account per role (`admin`, `ketua`, `sekretaris`, `bendahara`, password `password`); the superuser keeps the email `admin@satu-rt.test` because the Filament login is still email-based until M1S8.
-- [ ] Activity logging.
+- [x] Activity logging (M1S5): automatic model audit, explicit account events, device stamping.
 - [ ] REST API (§10) + Scramble OpenAPI.
 - [ ] Filament panel: resources for all entities, dashboard widgets, user management; admin login by username.
 - [ ] Reports R1–R5 (PDF + Excel), dashboard endpoint.

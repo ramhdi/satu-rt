@@ -27,6 +27,9 @@ class Person extends Model
 
     protected $guarded = [];
 
+    /** Mirrors the column defaults, so a just-created model equals the row (and the audit log sees no phantom change). */
+    protected $attributes = ['nationality' => 'wni', 'field_sources' => '{}'];
+
     /** @return array<string, string> */
     protected function casts(): array
     {
