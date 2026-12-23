@@ -226,6 +226,7 @@ One row per human. Contains only facts printed on KTP/KK/KIA. Must exist without
 | nationality | `wni\|wna` | default `wni` |
 | passport_number | string nullable | KK "Dokumen Imigrasi" (foreigners) |
 | kitap_number | string nullable | KK "Dokumen Imigrasi" (foreigners) |
+| birth_certificate_number | string nullable | printed on the KIA (and on the biodata form) |
 | father_name / mother_name | string nullable | as printed on the KK; not links to other persons |
 | id_card_address | string nullable | the KTP address as one plain string |
 | field_sources | jsonb | per field: `{ "occupation": {"doc": "ktp", "issued_on": "2025-03-01"}, … }`, drives §6.4 |
@@ -256,7 +257,7 @@ A person's membership of a KK. The **role belongs here**, not on the person: the
 | id | uuid PK | |
 | family_card_id | uuid FK | |
 | person_id | uuid FK | |
-| relationship | `head\|husband\|wife\|child\|child_in_law\|grandchild\|parent\|parent_in_law\|relative\|other\|domestic_worker` | official SHDK values; `domestic_worker` is legacy (removed from new KKs, still printed on old ones) |
+| relationship | `head\|husband\|wife\|child\|child_in_law\|grandchild\|parent\|parent_in_law\|relative\|other\|domestic_worker` nullable | official SHDK values; `domestic_worker` is legacy (removed from new KKs, still printed on old ones); null until a KK is scanned (a KIA gives the card number but not the role) |
 | sequence | smallint nullable | order as printed on the KK |
 | joined_on / left_on | date nullable | `left_on` null = current member |
 | leave_reason | `death\|marriage\|divorce\|moved\|split\|correction\|other` nullable | |
@@ -438,7 +439,7 @@ A **duplicate NIK or KK number blocks the save** and shows the existing record s
 - **KK members, table 1:** name, NIK, sex, birth place, birth date, religion, education, occupation, blood type.
 - **KK members, table 2:** marital status, marriage/divorce date, family relationship, nationality, passport no., KITAP no., father name, mother name. Up to 10 rows per page; larger families continue on a second page.
 - **KTP** *(from general knowledge; verify against a real card)*: province, city, NIK, name, birth place/date, sex, blood type, address, RT/RW, village, district, religion, marital status, occupation, nationality, validity, place/date of issue. It does not print the KK number, education or parents.
-- **KIA** *(printed fields not verified yet)*: for children under 17 and unmarried, no chip; two variants (under 5 without photo, 5–17 with photo).
+- **KIA** *(source: Disdukcapil Rembang; the issue-date position is still unverified)*: name, birth place/date, sex, **KK number**, **head of family's name**, birth certificate number, religion, nationality, address, validity (until age 17). No marital status, occupation or chip. Two variants: under 5 without photo, 5–17 with photo; pink, red or blue background by birth year. Because it prints the KK number and head's name, scanning a KIA whose KK has not been scanned creates a **partial** `family_cards` header (number, head name, address) and links the child with a null role.
 
 ### Implementation approach
 - Pipeline: decode → orientation/deskew → PaddleOCR text detection + recognition → **rule-based field extraction** using label anchors (e.g. "NIK", "Nama", "Tempat/Tgl Lahir") and regexes → normalisation → confidence aggregation.
@@ -676,7 +677,7 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 | 1 | Official monthly mutation report (R2) template from kelurahan/RW | Owner | Later |
 | 2 | VPS RAM sizing with OCR container under load | Owner | Measure in P3 |
 | 3 | Document scanner plugin selection (low-end Android performance) | Agent | Decide in P3 |
-| 4 | Printed fields and issue-date position on the **KIA** (official sources were not reachable) | Owner | Before P5 |
+| 4 | Position of the issue date on the **KIA** and **KTP** (KIA printed fields are now confirmed, see §7) | Owner | Before P3/P5 |
 | 5 | Verify the **KTP-el** printed fields against a real card (listed from general knowledge) | Owner | Before P3 |
 | 7 | `settings.go_live_date` and RT identity values | Owner | Before P1 seeders |
 
@@ -697,5 +698,6 @@ Suggested order: (1) schema, enums, models, NIK validator → (2) Actions and th
 - `stay_reason` and `expected_until` for non-legal residents.
 - Foreign residents supported via passport/KITAP fields.
 - Disability is not tracked (not printed on KK/KTP).
+- Occupation: Permendagri 6/2026 requires the official 108-job classification. Stored as printed for now; a mapping to the official list can be added for reports.
 - Duplicate NIK / KK number blocks the save; a merge Action resolves duplicates.
 - Retention: records of moved-out and deceased people and the audit log are kept indefinitely; revisit under UU PDP before P6.
