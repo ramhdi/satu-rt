@@ -19,6 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Behind a reverse proxy (production) the client address is in X-Forwarded-For; without trusting the
+        // proxy every client looks like the proxy and the login throttle (per IP) would lock everybody out
+        // together. TRUSTED_PROXIES: comma-separated addresses/CIDRs, or `*`. Empty (dev): trust none.
+        $proxies = array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '')))));
+        if ($proxies !== []) {
+            $middleware->trustProxies(at: $proxies === ['*'] ? '*' : $proxies);
+        }
+
         $middleware->alias([
             'active' => EnsureActiveUser::class,
             'slide-token' => SlideTokenExpiry::class,

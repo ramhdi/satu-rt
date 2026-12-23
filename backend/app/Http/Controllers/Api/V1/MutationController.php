@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Mutations\RecordMutation;
 use App\Actions\Mutations\VoidMutation;
+use App\Enums\MutationType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MutationResource;
 use App\Models\Mutation;
@@ -32,6 +33,14 @@ class MutationController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', Mutation::class);
+
+        $request->validate([
+            'resident_id' => ['nullable', 'uuid'],
+            'type' => ['nullable', Rule::enum(MutationType::class)],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'voided' => ['nullable', 'boolean'],
+        ]);
 
         $mutations = Mutation::query()
             ->with('resident.person')

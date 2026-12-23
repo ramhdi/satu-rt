@@ -311,3 +311,27 @@ it('exposes the whole API in the OpenAPI document', function () {
 
     expect($paths)->toContain('/v1/persons', '/v1/persons/{person}/merge', '/v1/family-cards/{familyCard}/move', '/v1/mutations/{mutation}/void', '/v1/documents/apply', '/v1/documents/review', '/v1/settings', '/v1/residents', '/v1/household-units', '/v1/document-checklist');
 });
+
+describe('review fixes', function () {
+    it('answers 422, not 500, for malformed mutation list filters', function () {
+        $client = recAs($this->head); // one login: the login endpoint is rate limited
+
+        foreach (['resident_id=abc', 'from=yesterday', 'to=2027-13-45', 'type=teleport', 'voided=maybe'] as $bad) {
+            $client->getJson("/api/v1/mutations?{$bad}")->assertUnprocessable();
+        }
+        $client->getJson('/api/v1/mutations?from=2027-01-01&to=2027-12-31&type=death')->assertOk();
+    });
+
+    it('refuses to move an ended membership instead of moving the person\'s current one', function () {
+        $person = Person::factory()->create();
+        $old = FamilyCardMember::factory()->left('2027-03-01', 'moved')->create(['person_id' => $person->id, 'family_card_id' => FamilyCard::factory()->create()->id]);
+        $current = FamilyCardMember::factory()->create(['person_id' => $person->id, 'family_card_id' => FamilyCard::factory()->create()->id]);
+        $target = FamilyCard::factory()->create();
+
+        $client = recAs($this->head);
+        $client->postJson("/api/v1/family-card-members/{$old->id}/move", ['family_card_id' => $target->id, 'date' => '2027-09-01', 'reason' => 'moved'])
+            ->assertUnprocessable()->assertJsonValidationErrors('member');
+
+        expect($current->fresh()->left_on)->toBeNull();
+    });
+});

@@ -85,6 +85,35 @@ it('keeps one row when both were listed on the same card', function () {
         ->and($keep->fresh()->currentMembership->family_card_id)->toBe($card->id);
 });
 
+it('hands the head role to the kept person when the duplicate was head and both sat on the card', function () {
+    $keep = Person::factory()->create();
+    $dup = Person::factory()->create();
+    $card = FamilyCard::factory()->create();
+    (new AddFamilyCardMember)->execute($card, $dup, ['relationship' => 'head', 'sequence' => 1]);
+    FamilyCardMember::factory()->create(['family_card_id' => $card->id, 'person_id' => $keep->id, 'relationship' => null]);
+
+    (new MergePersons)->execute($keep, $dup);
+
+    $members = FamilyCardMember::where('family_card_id', $card->id)->get();
+    expect($members)->toHaveCount(1)
+        ->and($members->first()->person_id)->toBe($keep->id)
+        ->and($members->first()->relationship->value)->toBe('head')
+        ->and($members->first()->sequence)->toBe(1)
+        ->and($card->fresh()->head_person_id)->toBe($keep->id);
+});
+
+it('keeps the kept person\'s own role when the duplicate was not the head', function () {
+    $keep = Person::factory()->create();
+    $dup = Person::factory()->create();
+    $card = FamilyCard::factory()->create();
+    (new AddFamilyCardMember)->execute($card, $keep, ['relationship' => 'wife']);
+    FamilyCardMember::factory()->create(['family_card_id' => $card->id, 'person_id' => $dup->id, 'relationship' => 'child']);
+
+    (new MergePersons)->execute($keep, $dup);
+
+    expect(FamilyCardMember::where('family_card_id', $card->id)->sole()->relationship->value)->toBe('wife');
+});
+
 it('keeps the duplicate\'s current row when the kept person was only a former member of that card', function () {
     $keep = Person::factory()->create();
     $dup = Person::factory()->create();

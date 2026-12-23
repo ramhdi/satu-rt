@@ -2,6 +2,7 @@
 
 namespace App\Actions\Persons;
 
+use App\Enums\FamilyRelationship;
 use App\Models\FamilyCard;
 use App\Models\FamilyCardMember;
 use App\Models\Person;
@@ -101,6 +102,13 @@ final class MergePersons
             if ($redundant) {
                 $membership->delete();
                 $dropped++;
+
+                // The duplicate was the card's head and the kept person is listed as something else: the
+                // kept row takes over, otherwise the card keeps `head_person_id` but has no head member.
+                $current = $sameCard->first(fn (FamilyCardMember $k) => $k->left_on === null);
+                if ($membership->left_on === null && $membership->relationship === FamilyRelationship::Head && $current !== null && $current->relationship !== FamilyRelationship::Head) {
+                    $current->forceFill(['relationship' => FamilyRelationship::Head, 'sequence' => $current->sequence ?? $membership->sequence])->save();
+                }
             } else {
                 $membership->forceFill(['person_id' => $keep->getKey()])->save();
             }

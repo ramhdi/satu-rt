@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
         // Spec §11: 5 attempts per minute per username + IP; the per-IP cap stops one address
         // from trying many usernames.
         RateLimiter::for('login', fn (Request $request): array => [
-            Limit::perMinute(5)->by(strtolower($request->string('username')->toString()).'|'.$request->ip()),
+            Limit::perMinute(5)->by(strtolower(trim($request->string('username')->toString())).'|'.$request->ip()),
             Limit::perHour(40)->by((string) $request->ip()),
         ]);
 

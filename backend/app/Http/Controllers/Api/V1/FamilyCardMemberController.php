@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A person's membership of a Kartu Keluarga (spec §6.2).
@@ -51,6 +52,10 @@ class FamilyCardMemberController extends Controller
     public function move(Request $request, FamilyCardMember $familyCardMember, MoveMemberToCard $move): JsonResponse
     {
         Gate::authorize('update', $familyCardMember);
+
+        if ($familyCardMember->left_on !== null) {
+            throw ValidationException::withMessages(['member' => 'Keanggotaan ini sudah berakhir; pindahkan keanggotaan yang masih berjalan.']);
+        }
 
         $data = $request->validate([
             'family_card_id' => ['required', 'uuid', Rule::exists('family_cards', 'id')->whereNull('deleted_at')],

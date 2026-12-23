@@ -58,7 +58,7 @@ class UserPolicy
         return $this->manages($user, $target);
     }
 
-    /** List or revoke the devices of an account. Everyone may revoke their own (lost phone). */
+    /** List or revoke the devices of an account: an administrative role for its own (lost phone), else whoever manages the account (spec §3). */
     public function manageDevices(User $user, User $target): bool
     {
         return $user->is($target) ? $user->role->isAdministrative() : $this->manages($user, $target);

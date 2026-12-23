@@ -240,7 +240,10 @@ class FakeDataSeeder extends Seeder
         $elderly = Resident::query()->with('person')
             ->whereHas('person', fn ($q) => $q->whereDate('birth_date', '<', $this->today->subYears(68)->toDateString()))->get()
             ->sortBy(fn (Resident $r) => ($r->person?->birth_date?->toDateString() ?? '').'|'.$r->person?->full_name)
-            ->values()->shuffle()->take(9);
+            ->values();
+        // Every k-th of them: Collection::shuffle() ignores the seed (it uses PHP's secure random engine).
+        $step = max(1, intdiv($elderly->count(), 9));
+        $elderly = $elderly->filter(fn (Resident $r, int $i): bool => $i % $step === 0)->take(9);
         foreach ($elderly as $resident) {
             $date = $dated($this->firstEntry($resident));
             (new RecordMutation)->execute($resident, ['type' => 'death', 'occurred_on' => $date], $this->actor);
